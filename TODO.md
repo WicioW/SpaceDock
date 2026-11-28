@@ -85,3 +85,53 @@ tematów i strony (`homepageUrl` pusty), 0 gwiazdek, repo od 2026-11-22. Ikona w
 - FAQPage nie daje już wyników rozszerzonych w Google; SoftwareApplication wymaga ocen — nie liczyć
   na to. Wyszukiwarki AI cytują głównie Reddit, Wikipedię, YouTube: najtańsze kroki to opis About,
   jasny pierwszy akapit README, FAQ jako pytania, wzmianki w katalogach.
+
+## Pomysły z SnapState (2026-11-28)
+
+[getsnapstate.com](https://getsnapstate.com) (płatny, $9.99, zamknięty) robi podobną rzecz od strony
+okien: zapisuje okna, apki, karty i układ monitorów i przywraca je po śnie, restarcie albo zmianie
+monitora. Warto podejrzeć (opis z ich strony, 2026-11-28, nie testowane):
+
+**Strona i pokazanie problemu:**
+- Ich film i scenka „Look familiar?” lepiej pokazują problem i apkę niż nasz `hero.gif`: najpierw
+  bałagan po podłączeniu monitora („every window landed in one corner”), potem jedno kliknięcie i
+  komunikat „Restored Work after wake: 3 apps, 3 windows…”. Zrobić nowy GIF / krótki film z
+  prawdziwej apki: problem (przestrzenie na laptopie, pełny ekran na końcu paska), okno SpaceDock,
+  przywrócenie, komunikat. Dane bez prywatnych tytułów (`-shotDemo` nie wystarczy, to musi być
+  prawdziwy pulpit z przygotowanymi apkami).
+  **Decyzja (2026-11-28):** film dopiero po kolejnych nowych funkcjach (np. okna na biurkach).
+- Interaktywne demo na stronie („Try it right here”: pulpit w bałaganie, klik albo ⌃⌘1 układa).
+- Tabela „Snapping isn't restoring” (macOS sam / Rectangle, Magnet / my) zamiast listy konkurencji
+  z nazwy; dalej decyzja przy tabeli porównania z researchu (`research/1-seo.md`, sekcja 4b).
+- Jedno zdanie pod przyciskiem z faktami (u nich: „One-time · up to 3 Macs · 14-day refund ·
+  macOS 15.7+”), sekcja „Made by one person”, „Fix it” poradniki jako osobne strony pod frazy z
+  wyszukiwarki.
+
+**Funkcje do rozważenia:**
+- Przywracanie po wybudzeniu ze snu (u nich wyzwalacz „wake”); sprawdzić, co SpaceDock robi dziś po
+  śnie z odłączonym monitorem (pytanie z researchu SEO).
+- „Ask first”: okienko Przywróć / Pomiń przez 10 s przed automatycznym przywróceniem.
+- „Undo Last Restore”.
+- Akcje w Skrótach (Shortcuts) i schemat URL (`spacedock://restore/Work`) → Raycast, Alfred,
+  Stream Deck.
+- Szybki przełącznik układów (wpisz litery, Return).
+- „Display Memory”: zapamiętywanie bez nazywania układu.
+- Otwieranie przy przywracaniu folderów, plików i linków (np. projekt w Terminalu / VS Code).
+- Karty przeglądarki: u nich są, u nas odrzucone (docs/improvements.md, decyzja 2026-11-27) — nie
+  wracać bez nowej decyzji.
+
+## Przywracanie okien na zwykłych biurkach (2026-11-28) — pomysł
+
+Dziś SpaceDock przywraca kolejność przestrzeni: apki pełnoekranowe i biurka. Pomysł: gdy na biurku
+w danym układzie są otwarte np. 3 apki (zwykłe okna, nie pełny ekran), po przywróceniu też wracają
+na to biurko (i na ten monitor). Konkurencja robi właśnie to (LayoutKeeper, Volta, StickySpaces,
+SnapState; `research/1-seo.md`, sekcja 4), ale pomija pełny ekran — razem z naszym byłoby pełne.
+
+**Do ustalenia:**
+- Tylko biurko i monitor, czy też pozycja i rozmiar okna na nim.
+- Jak przenosić okna między przestrzeniami: od macOS 26 jest na to sposób (LayoutKeeper wymaga 26+);
+  na macOS 15 inne apki piszą, że bez wyłączenia SIP się nie da — sprawdzić w SkyLight.
+- Dopasowanie okien (numer okna, tytuł, jak przy pełnym ekranie), apki z kilkoma oknami, okna
+  zminimalizowane, Split View.
+- Zapis: rozszerzyć wpis biurka w `layout-sets.json` o listę okien; zgodność ze starymi zapisami.
+- Wygląd kafelka biurka w oknie (ikony apek na biurku) w obu wyglądach.

@@ -152,6 +152,8 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q12: kolory w miniaturze jak na kafelkach: czerwony brak okna, żółty inne biurko / miejsce,
   niebieski spoza zapisu.
 
+**Stan (2026-11-29):** ✅ 1, 2, 4, 5, ustawienie i opis (docs/app.md); 3 (tworzenie biurek) później; test na prawdziwym odłączeniu monitora do zrobienia.
+
 **Etapy:** 1. dane i zapis okien biurek (zgodnie ze starymi zapisami); 2. przywracanie (biurko,
 potem ramka przez Dostępność, potem kolejność); 3. tworzenie brakujących biurek; 4. stany i
 „inny niż zapis”; 5. miniatura w zwykłym wyglądzie i w neonie; 6. ustawienie, macOS 26+,

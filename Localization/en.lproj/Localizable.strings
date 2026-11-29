@@ -219,3 +219,12 @@
 "Przejdź do tej przestrzeni" = "Go to this Space";
 "Zrobione" = "Done";
 "Krok %lld" = "Step %lld";
+"Okna" = "Windows";
+"Okna nie na miejscu: %lld" = "Windows out of place: %lld";
+"Zwiń listę okien" = "Collapse window list";
+"Pokaż wszystkie okna" = "Show all windows";
+"Okna na biurkach" = "Desktop windows";
+"Przywracaj też okna na biurkach" = "Also restore windows on desktops";
+"Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy." = "Ordinary windows go back to their desktop, display and place. Windows not in the layout stay where they are.";
+"Wymaga macOS 26 lub nowszego." = "Requires macOS 26 or later.";
+"Okna z innych biurek: %lld" = "Windows from other desktops: %lld";

@@ -79,12 +79,15 @@ final class Model: ObservableObject {
     @Published var newName = ""
     @Published var renaming: String?   // layout being renamed in its sidebar row
     @Published var rowMenu: String?    // layout whose ⋯ actions are open under its rail row (neon)
+    @Published var openDesktops: Set<String> = []   // desktop tiles with their window list open ("display#tile")
     @Published var drafts: [String: String] = [:]   // text typed into a layout's name field
     @Published var deleting: DeleteRequest?   // the neon look's own "delete layout?" sheet
     @Published var panelSettingsOpen = UserDefaults.standard.bool(forKey: "shotSettings")   // the neon look's settings window (design RU); `-shotSettings YES` for panel-shot
     @Published var current = ""
     @Published var live: [String: [String]] = [:]
     @Published var liveSpaces: [String: [LiveSpace]] = [:]   // bars now, for the saved-vs-live tiles
+    @Published var liveWindows: [LiveWindow] = []   // ordinary windows on desktops now (no titles: no AX in the 2 s poll)
+    @Published var visible: [String: CGRect] = [:]  // each display's visible area, for window frames as shares
     @Published var screens = (try? JSONDecoder().decode([String: ScreenInfo].self, from: Data(contentsOf: screensFile))) ?? [:]
     @Published var selection: String? { didSet { if selection != oldValue { clearKeyboard() } } }
     @Published var busy = false
@@ -235,6 +238,9 @@ final class Model: ObservableObject {
             })
         })
         if spaces != liveSpaces { liveSpaces = spaces }
+        let windows = liveDesktopWindows(liveDisplays(), titles: false), areas = visibleFrames()
+        if windows != liveWindows { liveWindows = windows }
+        if areas != visible { visible = areas }
         var s = screens
         for screen in NSScreen.screens {
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
@@ -256,6 +262,20 @@ final class Model: ObservableObject {
         let layout = saved[d.current] ?? [:]
         live = layout.mapValues { $0.map(\.key) }
         liveSpaces = layout.mapValues { $0.enumerated().map { LiveSpace(id: $0.offset + 1, bundle: $0.element.bundleID, window: $0.element.window) } }
+        // Windows as saved, on made-up 1000 × 625 screens: never the real ones read at launch.
+        visible = Dictionary(uniqueKeysWithValues: d.screens.keys.map { ($0, CGRect(x: 0, y: 0, width: 1000, height: 625)) })
+        var windows: [LiveWindow] = []
+        for (disp, entries) in layout {
+            for (i, e) in entries.enumerated() {
+                for w in e.windows ?? [] {
+                    let f = w.frame
+                    let bounds = CGRect(x: f.minX * 1000, y: f.minY * 625, width: f.width * 1000, height: f.height * 625)
+                    windows.append(LiveWindow(id: w.window ?? 0, pid: 0, bundleID: w.bundleID, app: w.app, title: w.title,
+                                              space: i + 1, display: disp, bounds: bounds))
+                }
+            }
+        }
+        liveWindows = windows
     }
 
     var profiles: [String] {
@@ -491,7 +511,8 @@ final class Model: ObservableObject {
     private func checkResult(_ info: BannerInfo) {
         guard !busy else { return }
         refresh()
-        let n = PanelData(self, key: current).tiles.filter { [.moved, .missing, .noFullScreen].contains($0.state) }.count
+        let data = PanelData(self, key: current)
+        let n = data.tiles.filter { [.moved, .missing, .noFullScreen].contains($0.state) }.count + data.windowDiffs
         guard n > 0 else { return }
         log("Po przywróceniu różnice: \(n)")
         var i = info; i.problems = n
@@ -967,6 +988,7 @@ struct SettingsPanel: View {
     @AppStorage("autoRestore") private var autoRestore = true
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
+    @AppStorage("restoreWindows") private var restoreWindows = true
     @AppStorage("layoutHotkeyMode") private var layoutHotkeyMode = "move"
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""
     @ObservedObject private var hotkeys = Hotkeys.shared
@@ -1023,6 +1045,19 @@ struct SettingsPanel: View {
                     GridRow {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                         Text("Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    GridRow {
+                        Text("Okna na biurkach")
+                        Toggle("Przywracaj też okna na biurkach", isOn: $restoreWindows)
+                            .disabled(!desktopWindowsSupported)
+                    }
+                    GridRow {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        Text(desktopWindowsSupported
+                             ? "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy."
+                             : "Wymaga macOS 26 lub nowszego.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1437,6 +1472,74 @@ struct PathText: View {
     }
 }
 
+/// Window states in the normal look (TODO.md, Q12): red not there, yellow elsewhere or moved,
+/// blue not in the save.
+extension SpaceTile {
+    static func windowColor(_ s: WindowState) -> Color {
+        switch s {
+        case .ok: .secondary
+        case .elsewhere, .moved, .guest: yellow
+        case .missing: .red
+        case .unsaved: .blue
+        }
+    }
+}
+
+/// A desktop's windows drawn where they stand on its screen, with small app icons (TODO.md,
+/// Q8): the four front ones, back to front, outlined in their state's color, a window that is not
+/// there dashed. Both looks; the colors and the fill come from the look.
+struct WindowMap: View {
+    let windows: [WindowTile]
+    let color: (WindowState) -> Color
+    let fill: Color
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(windows.prefix(4).enumerated().reversed()), id: \.offset) { _, t in
+                    let f = t.window.frame
+                    let r = CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
+                                   width: max(6, min(1, f.width) * g.size.width), height: max(5, min(1, f.height) * g.size.height))
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 2).fill(fill)
+                        RoundedRectangle(cornerRadius: 2)
+                            .strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1.2, dash: t.state == .missing ? [3, 2] : []))
+                        if r.width >= 16, r.height >= 14 {
+                            Image(nsImage: appIcon(t.window.bundleID)).resizable().frame(width: 12, height: 12)
+                                .opacity(t.state == .missing ? 0.5 : 1)
+                        }
+                    }
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+                }
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)   // the tile's label names the windows
+    }
+}
+
+/// All windows of a desktop with more than four, under its tile: app, title, state.
+struct WindowList: View {
+    let windows: [WindowTile]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(windows.enumerated()), id: \.offset) { _, t in
+                HStack(spacing: 4) {
+                    Image(nsImage: appIcon(t.window.bundleID)).resizable().frame(width: 12, height: 12)
+                    Text(verbatim: t.window.title.isEmpty ? t.window.app : t.window.title).font(.caption2).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if t.state != .ok { Circle().fill(SpaceTile.windowColor(t.state)).frame(width: 6, height: 6) }
+                }
+            }
+        }
+        .padding(6)
+        .frame(width: 120)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.background))
+    }
+}
+
 struct MonitorView: View {
     @EnvironmentObject var model: Model
     let uuid: String
@@ -1450,9 +1553,12 @@ struct MonitorView: View {
                     Text("Tylko biurka").font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], alignment: .leading, spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
                         ForEach(Array(tiles.enumerated()), id: \.offset) { i, t in
-                            SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i)
+                            VStack(spacing: 4) {
+                                SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid)
+                                if t.windows.count > 4, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
+                            }
                         }
                     }
                 }
@@ -1477,7 +1583,10 @@ struct SpaceTile: View {
     let index: Int
     let tile: PanelTile
     var keyed = false   // picked with the keyboard (the same ring as a click; red with a note when Enter can't go there)
+    var display = ""    // for the desktop's window list toggle
     private var entry: Entry { tile.entry }
+    private var windowDiffs: Int { tile.windows.filter(\.differs).count }
+    private var guests: Int { tile.windows.filter { $0.state == .guest }.count }
 
     /// Yellow text is unreadable on the light background: a darker yellow there.
     private static let yellow = Color(nsColor: NSColor(name: nil) {
@@ -1489,7 +1598,9 @@ struct SpaceTile: View {
     /// in the save. Always with words, not color alone.
     private var mark: (text: String, color: Color)? {
         switch tile.state {
-        case .ok: nil
+        case .ok:
+            windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Self.yellow)
+                : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Self.yellow) : nil
         case .moved: (String(localized: "Przestawione") + " › \(tile.now)", Self.yellow)
         case .unsaved: (String(localized: "Nie zapisane"), .blue)
         case .missing: (entry.isDesktop ? String(localized: "Brak biurka") : String(localized: "Nie otwarte"), .red)
@@ -1502,8 +1613,28 @@ struct SpaceTile: View {
         // Window title and number as saved: what a restore matches the live windows by
         // (number first, then title), e.g. to tell two Brave windows apart.
         VStack(spacing: 3) {
-            Image(nsImage: appIcon(entry.bundleID)).resizable().frame(width: 32, height: 32)
-            Text(name).font(.caption).lineLimit(1).truncationMode(.tail)
+            if entry.isDesktop, !tile.windows.isEmpty {
+                // The desktop's windows as on its screen (TODO.md, Q8), the count and the list toggle.
+                WindowMap(windows: tile.windows, color: { Self.windowColor($0) }, fill: Color(nsColor: .controlBackgroundColor))
+                    .frame(width: 72, height: 45)   // a 16:10 screen
+                    .padding(2)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.5), lineWidth: 1))
+                HStack(spacing: 2) {
+                    Text(verbatim: name + " · \(tile.windows.count)").font(.caption).lineLimit(1)
+                    if tile.windows.count > 4 {
+                        let key = "\(display)#\(index - 1)", open = model.openDesktops.contains(key)
+                        Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
+                            Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold))
+                        }
+                        .buttonStyle(.borderless)
+                        .help(open ? "Zwiń listę okien" : "Pokaż wszystkie okna")
+                        .accessibilityLabel(open ? "Zwiń listę okien" : "Pokaż wszystkie okna")
+                    }
+                }
+            } else {
+                Image(nsImage: appIcon(entry.bundleID)).resizable().frame(width: 32, height: 32)
+                Text(name).font(.caption).lineLimit(1).truncationMode(.tail)
+            }
             if !entry.title.isEmpty {
                 Text(entry.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
@@ -1515,7 +1646,8 @@ struct SpaceTile: View {
         }
         // VoiceOver: one element, "3. Pages, Quarterly report, Przestawione › 4"; Enter on it goes there.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(index). \(name)" + (entry.title.isEmpty ? "" : ", \(entry.title)") + (mark.map { ", \($0.text)" } ?? "")))
+        .accessibilityLabel(Text(verbatim: "\(index). \(name)" + (entry.title.isEmpty ? "" : ", \(entry.title)")
+                                 + (tile.windows.isEmpty ? "" : ", " + tile.windows.map(\.window.app).joined(separator: ", ")) + (mark.map { ", \($0.text)" } ?? "")))
         .accessibilityAddTraits(tile.space != nil ? .isButton : [])
         .accessibilityAction { if let id = tile.space { DispatchQueue.global().async { _ = goTo(id) } } }
         .accessibilityHint(tile.space != nil ? Text("Przejdź do tej przestrzeni") : Text(verbatim: ""))

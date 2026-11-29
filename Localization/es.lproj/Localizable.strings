@@ -219,3 +219,12 @@
 "Przejdź do tej przestrzeni" = "Ir a este espacio";
 "Zrobione" = "Hecho";
 "Krok %lld" = "Paso %lld";
+"Okna" = "Ventanas";
+"Okna nie na miejscu: %lld" = "Ventanas fuera de sitio: %lld";
+"Zwiń listę okien" = "Contraer la lista de ventanas";
+"Pokaż wszystkie okna" = "Mostrar todas las ventanas";
+"Okna na biurkach" = "Ventanas en escritorios";
+"Przywracaj też okna na biurkach" = "Restaurar también las ventanas de los escritorios";
+"Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy." = "Las ventanas normales vuelven a su escritorio, pantalla y lugar. Las que no están en la disposición se quedan donde están.";
+"Wymaga macOS 26 lub nowszego." = "Requiere macOS 26 o posterior.";
+"Okna z innych biurek: %lld" = "Ventanas de otros escritorios: %lld";

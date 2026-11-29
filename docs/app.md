@@ -250,3 +250,28 @@ zwykłego wyglądu to jeden element: „3. Pages, Quarterly report, Przestawione
 przestrzenie…”, „Zmieniono układ na …”, „Nie wszystko się ułożyło”) siedzą w oknie bez fokusu,
 więc `Overlay.announce` mówi je przez `NSAccessibility` (`announcementRequested`), raz na tekst.
 Ikona w pasku menu ma etykietę „SpaceDock”.
+
+## Okna na zwykłych biurkach (od 2026-11-29, macOS 26+)
+
+Zapis biurka (`Entry.windows`, `layout-sets.json`) ma listę jego zwykłych okien od przodu: apka,
+tytuł, numer okna i ramka jako proporcja widocznego obszaru monitora (bez paska menu i Docka; lewa
+połowa zostaje lewą połową przy innej rozdzielczości). Liczą się okna zwykłych apek, widoczne, co
+najmniej 100 × 60, leżące na dokładnie jednym biurku (zminimalizowane są na żadnym, okna „na
+wszystkich biurkach” na kilku); bez apek z paska menu i bez SpaceDock (`liveDesktopWindows`).
+Stare zapisy nie mają listy i działają jak dawniej.
+
+Przywracanie (`restoreDesktopWindows`, po ułożeniu przestrzeni, każdą metodą): dopasowanie jak dla
+pełnego ekranu (numer okna, potem apka + tytuł, potem apka; tytuły szukane tylko, gdy numer nie
+pasuje), k-te zapisane biurko monitora = k-te z biurek z zapisu na pasku (`desktopTargets`; przy
+za małej liczbie biurek ostatnie), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
+(P10, ~80 ms, bez SIP), potem pozycja i rozmiar przez Dostępność (pozycja, rozmiar, pozycja),
+potem kolejność nakładania (`AXRaise`, tylko na widocznych biurkach). Okna spoza zapisu zostają.
+Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
+
+W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i przy
+więcej niż 4 rozwijana lista (`openDesktops`); w neonie to samo pod paskiem biurka. Stany okien
+(odczyt co 2 s bez Dostępności, `Model.liveWindows`): zgodne; na innym biurku / monitorze albo
+ponad 5 % ekranu od zapisanej ramki (żółte, liczy się do „inny niż zapis”); brak (czerwone,
+przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Testy:
+`spaces-layout list` (okna pod biurkami), `winmove`, `restore-windows`; render `panel-shot …
+-shotOpenDesktop "<monitor>#<kafelek>"`, okna demo w `tools/readme/demo-sets.json` („Work”).

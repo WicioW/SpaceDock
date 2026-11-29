@@ -219,3 +219,12 @@
 "Przejdź do tej przestrzeni" = "前往此空间";
 "Zrobione" = "已完成";
 "Krok %lld" = "第 %lld 步";
+"Okna" = "窗口";
+"Okna nie na miejscu: %lld" = "窗口不在原位：%lld";
+"Zwiń listę okien" = "收起窗口列表";
+"Pokaż wszystkie okna" = "显示所有窗口";
+"Okna na biurkach" = "桌面窗口";
+"Przywracaj też okna na biurkach" = "同时恢复桌面上的窗口";
+"Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy." = "普通窗口回到原来的桌面、显示器和位置。不在布局中的窗口保持不动。";
+"Wymaga macOS 26 lub nowszego." = "需要 macOS 26 或更高版本。";
+"Okna z innych biurek: %lld" = "来自其他桌面的窗口：%lld";

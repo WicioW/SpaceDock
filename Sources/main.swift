@@ -294,6 +294,16 @@ func goTo(_ spaceID: Int) -> Bool {
         let at = liveDisplays().map { String($0.current) }.joined(separator: ", ")
         print("  → przestrzeń \(spaceID) (\(app)): skok (\(how)) wylądował na \(at)")
     }
+    // A desktop with windows: focus its front window, macOS jumps there at once like for a
+    // full-screen app. An empty desktop still goes by Ctrl+arrow, one Space at a time.
+    let displays = liveDisplays()
+    if displays.flatMap(\.spaces).contains(where: { $0.id == spaceID && !$0.isFullScreen }),
+       let w = liveDesktopWindows(displays, titles: false).first(where: { $0.space == spaceID }), focusWindow(pid: w.pid, id: w.id),
+       waitUntil(timeout: 1.5, { isShown(spaceID) }) {
+        print("  → biurko \(spaceID): skok, okno \(w.app)  (\(took()))")
+        Thread.sleep(forTimeInterval: 0.1)
+        return true
+    }
     var steps = 0
     for _ in 0..<30 {
         guard let d = liveDisplays().first(where: { $0.spaces.contains { $0.id == spaceID } }),
@@ -425,7 +435,7 @@ func visibleFrames() -> [String: CGRect] {
 }
 
 /// An ordinary window on a desktop now: where it is in window-server coordinates.
-struct LiveWindow {
+struct LiveWindow: Equatable {
     let id: CGWindowID
     let pid: pid_t
     let bundleID: String
@@ -516,11 +526,14 @@ func desktopTargets(saved: [Entry], live: [Int]) -> [Int] {
     return (0..<n).map { k in live.count >= n ? live[live.count - n + k] : live[min(k, live.count - 1)] }
 }
 
+/// The private operation that moves windows between desktops is there (macOS 26+).
+var desktopWindowsSupported: Bool { NSClassFromString("SLSBridgedMoveWindowsToManagedSpaceOperation") != nil }
+
 /// Ordinary windows back to their desktop, then their place and size, then their stacking
 /// (TODO.md, "Okna na zwykłych biurkach"), after the Spaces are in order. macOS 26+ (WMBridge,
 /// P10) and Accessibility (frames); windows not in the save stay where they are.
 func restoreDesktopWindows(_ saved: Layout) {
-    guard NSClassFromString("SLSBridgedMoveWindowsToManagedSpaceOperation") != nil, AXIsProcessTrusted() else { return }
+    guard desktopWindowsSupported, AXIsProcessTrusted() else { return }
     let displays = liveDisplays()
     var want: [(window: SavedWindow, space: Int, display: String)] = []
     for d in displays {

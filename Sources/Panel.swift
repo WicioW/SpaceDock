@@ -91,7 +91,7 @@ private let panelMarks = ["配置": "LAYOUT", "接続中": "ONLINE", "保存": "
                           "設定": "SETTINGS", "方式": "METHOD", "言語": "LANGUAGE", "起動": "LOGIN", "監視": "WATCH", "偏差": "DEVIATION",
                           "切替": "SWITCH", "配置中": "BUSY", "操作禁止": "HANDS OFF",
                           "閲覧": "PREVIEW", "現": "NOW", "新規": "NEW", "初回": "FIRST", "削除": "DELETE", "改名": "RENAME",
-                          "外": "OTHER", "残": "LEAVE", "隠": "HIDE", "鍵": "KEYS", "系": "SYSTEM", "支援": "SUPPORT"]
+                          "外": "OTHER", "残": "LEAVE", "隠": "HIDE", "鍵": "KEYS", "系": "SYSTEM", "支援": "SUPPORT", "窓": "WINDOWS"]
 private func J(_ mark: String) -> String { panelChinese ? panelMarks[mark] ?? mark : mark }
 
 /// The restore banner in the panel look (design RV-C, docs/design-handoff-layouts.md): a console
@@ -181,6 +181,19 @@ struct PanelRestoreBanner: View {
 /// `moved`: saved and on the bar, but at another place among the saved Spaces than in the save.
 enum SpaceState { case ok, moved, unsaved, missing, noFullScreen }
 
+/// A window on a desktop tile (TODO.md, Q11/Q12): in place, on another desktop or display, more
+/// than 5 % of the screen off its saved place or size, not there (app closed or window gone),
+/// or open there but not in the save, or a guest: a saved window of another desktop standing
+/// here (shown on both desktops, counted once, on its own).
+enum WindowState { case ok, elsewhere, moved, missing, unsaved, guest }
+
+struct WindowTile {
+    let window: SavedWindow   // saved one, or for an unsaved window its place now
+    var state: WindowState
+    /// Counts as "the layout differs": an unsaved window does not (new windows come and go).
+    var differs: Bool { state == .elsewhere || state == .moved || state == .missing }
+}
+
 struct PanelTile {
     let index: Int
     let num: String          // place in the save, "+" for a Space not saved
@@ -188,6 +201,7 @@ struct PanelTile {
     var state: SpaceState
     var now = 0              // place on the bar now, for a moved Space
     var space: Int? = nil    // the Space on the bar now (connected set), to go to it
+    var windows: [WindowTile] = []   // a desktop's ordinary windows, front to back
 
     var isError: Bool { state == .missing || state == .noFullScreen }
     var app: String { (entry.isDesktop ? String(localized: "Biurko") : entry.app).uppercased() }
@@ -235,7 +249,8 @@ struct PanelMonitor {
     let bottom: [PanelCell]     // Spaces on the bar now
     let links: [(Int, Int)]     // top index → bottom index, the same Space
 
-    var diffs: Int { tiles.filter { $0.state != .ok }.count }
+    var diffs: Int { tiles.filter { $0.state != .ok }.count + windowDiffs }
+    var windowDiffs: Int { tiles.flatMap(\.windows).filter(\.differs).count }
     var hasError: Bool { tiles.contains { $0.isError } }
 
     // The same Space as a tile and as cells of the connection field (a tile's index = its place in `tiles`).
@@ -324,6 +339,7 @@ struct PanelData {
                     ts[saved[i]].now = now
                 }
             }
+            ts = PanelData.withWindows(ts, model: model, display: d, layout: layout, connected: connected)
             return PanelMonitor(uuid: d, name: model.name(d).uppercased(), tiles: ts,
                                 top: saved.map { PanelCell(label: ts[$0].num, state: ts[$0].state) },
                                 bottom: bottom, links: links)
@@ -331,6 +347,60 @@ struct PanelData {
     }
 
     var tiles: [PanelTile] { monitors.flatMap(\.tiles) }
+    var windowDiffs: Int { monitors.map(\.windowDiffs).reduce(0, +) }
+
+    /// The saved desktops of display `d` get their windows; on the connected set each with its
+    /// state against the windows now (matched over all displays, like a restore: a window on
+    /// another display is "elsewhere"), plus the unsaved windows standing on that desktop.
+    static func withWindows(_ tiles: [PanelTile], model: Model, display d: String, layout: Layout?, connected: Bool) -> [PanelTile] {
+        var ts = tiles
+        let entries = layout?[d] ?? []
+        let desks = ts.indices.filter { ts[$0].entry.isDesktop && ts[$0].state != .unsaved }   // saved desktops, in save order
+        guard connected, let layout else {
+            for (k, e) in entries.filter(\.isDesktop).enumerated() where k < desks.count {
+                ts[desks[k]].windows = (e.windows ?? []).map { WindowTile(window: $0, state: .ok) }
+            }
+            return ts
+        }
+        let live = model.liveWindows
+        let liveDesks = (model.liveSpaces[d] ?? []).filter { $0.bundle == desktopID }.map(\.id)
+        let targets = desktopTargets(saved: entries, live: liveDesks)
+        // Every saved window of the layout, matched once over all displays.
+        let all = layout.keys.sorted().flatMap { disp in (layout[disp] ?? []).filter(\.isDesktop).flatMap { $0.windows ?? [] }.map { (disp, $0) } }
+        let pairs = matchWindows(saved: all.map(\.1), live: live)
+        let pairOf = Dictionary(pairs.map { ($0.saved, $0.live) }, uniquingKeysWith: { a, _ in a })
+        let taken = Set(pairs.map(\.live))
+        var offset = all.firstIndex { $0.0 == d } ?? all.count
+        func share(_ w: LiveWindow) -> CGRect? {
+            guard let a = model.visible[w.display], a.width > 0, a.height > 0 else { return nil }
+            return CGRect(x: (w.bounds.minX - a.minX) / a.width, y: (w.bounds.minY - a.minY) / a.height,
+                          width: w.bounds.width / a.width, height: w.bounds.height / a.height)
+        }
+        for (k, e) in entries.filter(\.isDesktop).enumerated() {
+            let saved = e.windows ?? []
+            defer { offset += saved.count }
+            guard k < desks.count else { continue }
+            let target = k < targets.count ? targets[k] : nil
+            var wins = saved.enumerated().map { i, w -> WindowTile in
+                guard let j = pairOf[offset + i] else { return WindowTile(window: w, state: .missing) }
+                let l = live[j]
+                if l.space != target { return WindowTile(window: w, state: .elsewhere) }
+                guard let now = share(l) else { return WindowTile(window: w, state: .ok) }
+                let off = [now.minX - w.frame.minX, now.minY - w.frame.minY, now.width - w.frame.width, now.height - w.frame.height].contains { abs($0) > 0.05 }
+                return WindowTile(window: w, state: off ? .moved : .ok)
+            }
+            if let target {
+                // Standing here now: windows not in the save, and saved windows of another desktop.
+                let mine = Set((0..<saved.count).compactMap { pairOf[offset + $0] })
+                wins += live.indices.filter { !mine.contains($0) && live[$0].space == target }.compactMap { j in
+                    share(live[j]).map { WindowTile(window: SavedWindow(bundleID: live[j].bundleID, app: live[j].app, title: "", window: live[j].id, frame: $0),
+                                                    state: taken.contains(j) ? .guest : .unsaved) }
+                }
+            }
+            ts[desks[k]].windows = wins
+        }
+        return ts
+    }
     var diffs: Int { monitors.map(\.diffs).reduce(0, +) }
     var savedCount: Int { tiles.filter { $0.state != .unsaved }.count }
     var okCount: Int { tiles.filter { $0.state == .ok }.count }
@@ -1158,10 +1228,14 @@ struct PanelZone: View {
                         // Tiles take what they need, the connection field keeps at least 66 pt.
                         let perRow = max(1, Int((geo.size.width + 8) / 132))
                         let rows = (m.tiles.count + perRow - 1) / perRow
-                        let wanted = CGFloat(20 + rows * 48 - 8)
+                        // A desktop's window map makes its row taller, an open window list more still.
+                        let row = m.tiles.contains { !$0.windows.isEmpty } ? 112 : 48
+                        let list = m.tiles.filter { $0.windows.count > 4 && model.openDesktops.contains("\(m.uuid)#\($0.index)") }
+                            .map { $0.windows.count * 13 + 4 }.max() ?? 0
+                        let wanted = CGFloat(20 + rows * row - 8 + list)
                         VStack(spacing: 6) {
                             ScrollView(.vertical) {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 8)], alignment: .leading, spacing: 8) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
                                     ForEach(m.tiles, id: \.index) { t in
                                         tile(t)
                                     }
@@ -1192,7 +1266,7 @@ struct PanelZone: View {
         return PanelTileView(th: th, tile: t, lit: state.hover == t.index,
                              picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace),
                              open: openable ? { model.restoreNow(openApps: true, only: t.entry.bundleID) } : nil,
-                             openEnabled: !model.busy && model.trusted)
+                             openEnabled: !model.busy && model.trusted, display: data.monitors[picked].uuid)
             .onHover { state.point(t.index, $0) }
             .onTapGesture(count: 2) { if let id = t.space { DispatchQueue.global().async { _ = goTo(id) } } }
             .simultaneousGesture(TapGesture().onEnded { model.kbTile = nil; model.kbNote = nil; if let id = t.space { model.pickedSpace = id } })
@@ -1259,7 +1333,60 @@ struct PanelTileView: View {
     var openEnabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @EnvironmentObject var model: Model
+    var display = ""   // for the desktop's window list toggle
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            bars
+            if tile.entry.isDesktop, !tile.windows.isEmpty { windowMap }
+        }
+    }
+
+    /// A desktop's windows as on its screen (TODO.md, Q8) in the look's colors, the count, and
+    /// with more than four the list toggle and the list.
+    @ViewBuilder private var windowMap: some View {
+        let key = "\(display)#\(tile.index)", open = model.openDesktops.contains(key)
+        VStack(alignment: .leading, spacing: 3) {
+            WindowMap(windows: tile.windows, color: { Self.windowColor($0, th) }, fill: .black)
+                .frame(width: 64, height: 40)
+                .padding(2)
+                .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1))
+            HStack(spacing: 6) {
+                let diffs = tile.windows.filter(\.differs).count
+                Text(verbatim: U("Okna") + " \(tile.windows.count)").foregroundStyle(diffs > 0 ? th.w : th.t)
+                if tile.windows.count > 4 {
+                    Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
+                        Text(verbatim: open ? "▴" : "▾").foregroundStyle(th.k).frame(width: 14)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(open ? "Zwiń listę okien" : "Pokaż wszystkie okna")
+                }
+            }
+            .font(PanelFont.mono(10, .medium)).lineLimit(1).fixedSize()
+        }
+        .padding(.leading, 30)
+        if open, tile.windows.count > 4 {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Array(tile.windows.enumerated()), id: \.offset) { _, t in
+                    Text(verbatim: (t.window.title.isEmpty ? t.window.app : t.window.title).uppercased())
+                        .foregroundStyle(Self.windowColor(t.state, th) == th.s ? th.t : Self.windowColor(t.state, th))
+                }
+            }
+            .font(PanelFont.mono(10)).lineLimit(1)
+            .padding(.leading, 30)
+        }
+    }
+
+    static func windowColor(_ s: WindowState, _ th: PanelTheme) -> Color {
+        switch s {
+        case .ok: th.s
+        case .elsewhere, .moved, .unsaved, .guest: th.w
+        case .missing: th.e
+        }
+    }
+
+    private var bars: some View {
         HStack(alignment: .top, spacing: 6) {
             Text(verbatim: tile.num).font(PanelFont.display(14)).lineLimit(1).minimumScaleFactor(0.6).frame(width: 24, height: 22, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
@@ -2120,6 +2247,7 @@ struct PanelSettingsWindow: View {
     @AppStorage("autoRestore") private var autoRestore = true
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
+    @AppStorage("restoreWindows") private var restoreWindows = true
     @AppStorage("settingsTab") private var settingsTab = "general"
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""
     @Environment(\.openSettings) private var openSettings
@@ -2152,6 +2280,11 @@ struct PanelSettingsWindow: View {
                     segment(U("Schowaj") + " " + J("隠"), on: outsideApps == "hide") { outsideApps = "hide" }
                 }
                 note(U("Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy."))
+                row(U("Okna na biurkach") + " " + J("窓")) {
+                    segment(U("Wył"), on: !restoreWindows, enabled: desktopWindowsSupported, width: 44) { restoreWindows = false }
+                    segment(U("Wł"), on: restoreWindows && desktopWindowsSupported, enabled: desktopWindowsSupported, width: 44) { restoreWindows = true }
+                }
+                if !desktopWindowsSupported { note(U("Wymaga macOS 26 lub nowszego.")) }
                 row(U("Metoda") + " " + J("方式")) {
                     ForEach([("drag", "Przeciąganie"), ("fullscreen", "Pełny ekran"), ("bridge", "Bezpośrednio")], id: \.0) { tag, name in
                         segment(String(localized: String.LocalizationValue(name)).uppercased(), on: restoreMethod == tag,
@@ -2564,6 +2697,7 @@ func panelShot(_ args: [String]) {
     if ls.indices.contains(n - 1) { model.viewedID = ls[n - 1].id }
     if UserDefaults.standard.bool(forKey: "shotRowMenu"), ls.indices.contains(n - 1) { model.rowMenu = ls[n - 1].id }   // its ⋯ open
     shotKeys(model)
+    if let k = UserDefaults.standard.string(forKey: "shotOpenDesktop") { model.openDesktops = [k] }   // "display#tile": its window list open
     if UserDefaults.standard.string(forKey: "shotDemo") == nil { model.expanded = Set(model.profiles) }
     let size = NSSize(width: number(1) ?? 1100, height: number(2) ?? 700)
     let window = NSWindow(contentRect: NSRect(origin: UserDefaults.standard.bool(forKey: "shotOnScreen") ? CGPoint(x: 60, y: 60) : CGPoint(x: -20000, y: -20000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)

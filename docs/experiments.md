@@ -297,6 +297,16 @@ monitorze, okna z innych przestrzeni (niewidoczne), pozycja okna po przeniesieni
 `SLSBridgedSpaceAddWindowsAndRemoveFromSpacesOperation` i `SLSBridgedSpaceCreateOperation`
 (tworzenie biurek), jeszcze nietestowane. Pod funkcję „Okna na biurkach” (TODO.md).
 
+### P11 ⚠️ Skok na puste biurko (2026-11-29)
+`SLSBridgedManagedDisplaySetCurrentSpaceOperation` (`-initWithDisplayIdentifier:spaceID:`, test `spgo`,
+`bridgedShowSpace`): SkyLight zgłasza zmianę w ~70 ms, ale ekran się nie zmienia, dopóki
+użytkownik nie dotknie gładzika trzema palcami — ta sama wada co stary `SLSManagedDisplaySetCurrentSpace`.
+Nieużywane. Zamiast tego `jumpThroughHelperWindow`: małe przezroczyste okno SpaceDock przeniesione na
+puste biurko (P10) i aktywowane, macOS przechodzi na nie jak na każde okno. Okno zostaje do
+następnej zmiany przestrzeni: zamknięte od razu oddawało fokus głównemu oknu SpaceDock i ekran
+wracał na jego biurko. ✅ działa (2026-11-29).
+Biurko z oknami: aktywacja jego okna z przodu (`goTo`).
+
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.
 - **AeroSpace / własne wirtualne biurka:** rezygnacja z przestrzeni macOS i pełnego ekranu.

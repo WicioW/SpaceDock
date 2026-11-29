@@ -272,6 +272,8 @@ W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu)
 więcej niż 4 rozwijana lista (`openDesktops`); w neonie to samo pod paskiem biurka. Stany okien
 (odczyt co 2 s bez Dostępności, `Model.liveWindows`): zgodne; na innym biurku / monitorze albo
 ponad 5 % ekranu od zapisanej ramki (żółte, liczy się do „inny niż zapis”); brak (czerwone,
-przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Testy:
-`spaces-layout list` (okna pod biurkami), `winmove`, `restore-windows`; render `panel-shot …
+przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Podwójny klik w kafelek biurka przechodzi tam od razu: biurko z oknami przez aktywację okna z
+przodu, puste przez małe przezroczyste okienko SpaceDock przeniesione na nie na czas pobytu
+(`jumpThroughHelperWindow`, P11); Ctrl+strzałka tylko w razie niepowodzenia. Testy:
+`spaces-layout list` (okna pod biurkami), `winmove`, `restore-windows`, `spgo`; render `panel-shot …
 -shotOpenDesktop "<monitor>#<kafelek>"`, okna demo w `tools/readme/demo-sets.json` („Work”).

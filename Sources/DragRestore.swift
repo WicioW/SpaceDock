@@ -403,6 +403,34 @@ func bridgedMoveWindows(_ windows: [Int], toSpace space: Int) -> Bool {
     return true
 }
 
+/// Shows Space `space` on display `uuid` at once. Private
+/// `SLSBridgedManagedDisplaySetCurrentSpaceOperation` (`-initWithDisplayIdentifier:spaceID:`),
+/// WMBridge like `bridgedMoveSpace` (P11): meant for a desktop with no window to focus.
+func bridgedShowSpace(_ space: Int, onDisplay uuid: String) -> Bool {
+    _ = NSApplication.shared
+    guard let cls = NSClassFromString("SLSBridgedManagedDisplaySetCurrentSpaceOperation") as? NSObject.Type else { return false }
+    let initSel = NSSelectorFromString("initWithDisplayIdentifier:spaceID:")
+    typealias Init = @convention(c) (AnyObject, Selector, NSString, UInt64) -> AnyObject?
+    guard let initImp = class_getMethodImplementation(cls, initSel),
+          let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+          let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, uuid as NSString, UInt64(space)) else { return false }
+    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    typealias Perform = @convention(c) (AnyObject, Selector) -> Void
+    guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
+    unsafeBitCast(imp, to: Perform.self)(op, sel)
+    return true
+}
+
+/// `spgo <spaceID>`: P11 test, show a Space (an empty desktop) without Ctrl+arrow.
+func spgoCommand(_ args: [String]) {
+    guard let id = args.first.flatMap(Int.init), let d = liveDisplays().first(where: { $0.spaces.contains { $0.id == id } }) else { print("spgo <ID przestrzeni>"); return }
+    print("przed: pokazana \(d.current)")
+    let t0 = Date()
+    print("wysłane: \(bridgedShowSpace(id, onDisplay: d.uuid))")
+    let ok = waitUntil(timeout: 2) { liveDisplays().first { $0.uuid == d.uuid }?.current == id }
+    print(String(format: "pokazana=%@ po %.0f ms", ok ? "tak" : "nie", Date().timeIntervalSince(t0) * 1000))
+}
+
 /// `winmove <spaceID> <windowID…>`: P10 test, ordinary windows to another desktop.
 /// `winmove list`: desktops and the windows the window server puts on them.
 func winmoveCommand(_ args: [String]) {

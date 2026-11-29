@@ -304,6 +304,16 @@ func goTo(_ spaceID: Int) -> Bool {
         Thread.sleep(forTimeInterval: 0.1)
         return true
     }
+    // An empty desktop: nothing there to focus, so put a window of our own there for a moment
+    // and focus that (only in the app: it needs a running AppKit). Showing the Space straight
+    // through the window manager (P11, `bridgedShowSpace`) changes its state but not the screen
+    // until a trackpad gesture (2026-11-29).
+    if displays.flatMap(\.spaces).contains(where: { $0.id == spaceID && !$0.isFullScreen }), Bundle.main.bundlePath.hasSuffix(".app"),
+       jumpThroughHelperWindow(spaceID) {
+        print("  → biurko \(spaceID): skok przez okienko pomocnicze  (\(took()))")
+        Thread.sleep(forTimeInterval: 0.1)
+        return true
+    }
     var steps = 0
     for _ in 0..<30 {
         guard let d = liveDisplays().first(where: { $0.spaces.contains { $0.id == spaceID } }),
@@ -324,6 +334,52 @@ func goTo(_ spaceID: Int) -> Bool {
         if !moved { print("Skrót Ctrl+strzałka nie przełączył przestrzeni"); return false }
     }
     return false
+}
+
+/// A borderless, see-through window that can take focus.
+private final class HelperWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+}
+
+/// Goes to an empty desktop at once: a tiny see-through window of ours is moved there (P10) and
+/// focused, macOS switches to it like to any focused window. It stays there until the next Space
+/// change: closed at once, SpaceDock (still frontmost) would pull the screen back to its main
+/// window's desktop (2026-11-29).
+private var helperWindow: HelperWindow?
+private var helperWatch: NSObjectProtocol?
+
+func jumpThroughHelperWindow(_ spaceID: Int) -> Bool {
+    var window: HelperWindow?
+    let make = {
+        closeHelperWindow()
+        let w = HelperWindow(contentRect: NSRect(x: 0, y: 0, width: 2, height: 2), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isOpaque = false; w.backgroundColor = .clear; w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false
+        w.orderFrontRegardless()
+        window = w
+    }
+    if Thread.isMainThread { make() } else { DispatchQueue.main.sync(execute: make) }
+    guard let w = window else { return false }
+    let id = Int(w.windowNumber)
+    guard bridgedMoveWindows([id], toSpace: spaceID), waitUntil(timeout: 1, { spaces(ofWindow: CGWindowID(id)) == [spaceID] }) else {
+        DispatchQueue.main.async { w.close() }; return false
+    }
+    let focus = {
+        helperWindow = w
+        NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+        // Closed on the first Space change that leaves this desktop; the jump's own change
+        // lands on it, so `isShown` keeps the window then.
+        helperWatch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            if !isShown(spaceID) { closeHelperWindow() }
+        }
+    }
+    if Thread.isMainThread { focus() } else { DispatchQueue.main.sync(execute: focus) }
+    return waitUntil(timeout: 1.5) { isShown(spaceID) }
+}
+
+private func closeHelperWindow() {
+    if let o = helperWatch { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+    helperWatch = nil
+    helperWindow?.close(); helperWindow = nil
 }
 
 // MARK: - Commands
@@ -912,6 +968,7 @@ case "list": list()
 case "spmove": spmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "restore-windows": if let saved = loadAll()[profileKey()] { restoreDesktopWindows(saved) } else { print("Brak zapisu dla tych monitorów.") }
 case "winmove": winmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
+case "spgo": spgoCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "fstest":   // T43: full screen off and on again for one window, without visiting its Space
     let t0 = Date(), arg = CommandLine.arguments.dropFirst(2).first ?? "Fork"
     func shown() -> [Int] { liveDisplays().map(\.current) }

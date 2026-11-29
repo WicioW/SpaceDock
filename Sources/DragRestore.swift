@@ -385,6 +385,49 @@ func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int, fallback
     return true
 }
 
+/// Puts ordinary windows on Space `space` (a desktop, also on another display). Private
+/// `SLSBridgedMoveWindowsToManagedSpaceOperation` (`-initWithWindows:spaceID:`), the same WMBridge
+/// family as `bridgedMoveSpace` (docs/experiments.md, P10). Asynchronous.
+func bridgedMoveWindows(_ windows: [Int], toSpace space: Int) -> Bool {
+    _ = NSApplication.shared
+    guard let cls = NSClassFromString("SLSBridgedMoveWindowsToManagedSpaceOperation") as? NSObject.Type else { return false }
+    let initSel = NSSelectorFromString("initWithWindows:spaceID:")
+    typealias Init = @convention(c) (AnyObject, Selector, NSArray, UInt64) -> AnyObject?
+    guard let initImp = class_getMethodImplementation(cls, initSel),
+          let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+          let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, windows.map { NSNumber(value: $0) } as NSArray, UInt64(space)) else { return false }
+    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    typealias Perform = @convention(c) (AnyObject, Selector) -> Void
+    guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
+    unsafeBitCast(imp, to: Perform.self)(op, sel)
+    return true
+}
+
+/// `winmove <spaceID> <windowID…>`: P10 test, ordinary windows to another desktop.
+/// `winmove list`: desktops and the windows the window server puts on them.
+func winmoveCommand(_ args: [String]) {
+    let desktops = liveDisplays().flatMap { d in d.spaces.filter { !$0.isFullScreen }.map { (d.uuid, $0.id) } }
+    let windows = (CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter {
+        ($0[kCGWindowLayer as String] as? Int) == 0
+    }
+    func onDesktops() -> String {
+        desktops.map { uuid, id in
+            let here = windows.filter { w in spaces(ofWindow: CGWindowID(w[kCGWindowNumber as String] as? Int ?? 0)).contains(id) }
+            return "\(uuid.prefix(4))/\(id): " + here.map { "\($0[kCGWindowNumber as String] as? Int ?? 0)(\($0[kCGWindowOwnerName as String] as? String ?? "?"))" }.joined(separator: " ")
+        }.joined(separator: "\n")
+    }
+    if args.first == "list" || args.isEmpty { print(onDesktops()); return }
+    guard let space = Int(args[0]), desktops.contains(where: { $0.1 == space }) else { print("winmove <ID biurka> <ID okna…> | winmove list"); return }
+    let ids = args.dropFirst().compactMap(Int.init)
+    guard !ids.isEmpty else { print("podaj ID okien"); return }
+    print("przed: " + ids.map { "\($0) → \(spaces(ofWindow: CGWindowID($0)))" }.joined(separator: ", "))
+    let t0 = Date()
+    print("wysłane: \(bridgedMoveWindows(ids, toSpace: space))")
+    let moved = waitUntil(timeout: 3) { ids.allSatisfy { spaces(ofWindow: CGWindowID($0)) == [space] } }
+    print(String(format: "przeniesione=%@ po %.0f ms", moved ? "tak" : "nie", Date().timeIntervalSince(t0) * 1000))
+    print("po:    " + ids.map { "\($0) → \(spaces(ofWindow: CGWindowID($0)))" }.joined(separator: ", "))
+}
+
 /// Restore with the WMBridge move (P9): every Space set straight to its place and display, no
 /// mouse, no Mission Control, no full screen. Displays one by one, positions left to right: once
 /// places 0..<i are right, putting the target Space at i only pushes what belongs elsewhere

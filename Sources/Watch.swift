@@ -56,6 +56,8 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
     var opened = false   // apps just opened: stay on them, the Space shown before was only the way in
     defer {
         if profileKey() == key {
+            // Ordinary windows on desktops (macOS 26+), once their Spaces stand in order.
+            if UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true, let saved = loadAll()[key] { restoreDesktopWindows(saved) }
             if UserDefaults.standard.string(forKey: "outsideApps") == "hide", let saved = loadAll()[key] { hideOutside(saved) }
             if !opened { returnTo(shown, front) }
         }

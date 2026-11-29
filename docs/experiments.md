@@ -121,6 +121,7 @@ Statusy: ✅ działa · ❌ nie działa · ⏳ do zrobienia · 🔬 w trakcie
 | T62 | Dwuklik w kafelek: aktywacja apki, potem AX raise + `AXMain` | ⚠️ Fork, Bitwarden, Claude ✅; trzecie okno Brave: skok na ostatnio używane okno Brave, potem Ctrl+strzałki | aktywacja wybiera ostatnio używane okno apki |
 | T63 | Skok po numerze okna: `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo` + `AXRaise` (jak AltTab) | ✅ wszystkie poza nowym oknem Brave #9403 (ekran stoi). JumpTest (osobna apka, tylko SkyLight, bez AXRaise, z uprawnieniem i prawdziwym kliknięciem): **żadne okno nie przełącza przestrzeni**, apka tylko wychodzi na wierzch | przestrzeń przełącza **AXRaise**, SkyLight tylko aktywuje. Mission Control `AXPress` po `….space.<ID>`: brak takiej miniaturki, odrzucone |
 | T64 | Sonda: element AX okna #9403 | element **6063** (AXWindow), `axWindow` szukał do 2000 | Chromium numeruje elementy jednym licznikiem; nowe okno po długiej pracy ma wysoki numer. Zakres 0..<50000 (~10 µs na element), skok ✅ 0,6 s |
+| T65 | P10: `winmove 765 21837` (okno Findera z biurka 3 na nowe biurko 765, sam laptop, macOS 27.2.1), potem `winmove 3 21837` | ✅ **76 ms** i 81 ms, `SLSCopySpacesForWindows` potwierdza, bez Mission Control, bez SIP, z wiersza poleceń bez uprawnienia Dostępność | okna na biurkach są wykonalne; na inny monitor jeszcze niesprawdzone |
 | T22 | P2: zwykły `killall Dock` | kolejność bez zmian, plik dalej nieaktualny (stare ID 316) | Dock nie zapisuje pliku przy wyjściu; po restarcie bierze stan z WindowServera |
 | T23 | P2: zamiana IntelliJ ↔ Fork w pliku (`defaults import`) + `killall -9 Dock` | ❌ kolejność bez zmian | Dock przy starcie **nie** czyta kolejności z pliku. Kopia przywrócona |
 
@@ -284,6 +285,17 @@ przestrzeń na miejscu i może ją przenieść na inny monitor. Kod: `bridgedMov
 Wyniki T45–T48: działa na 27.0.1 dla przestrzeni pełnoekranowych i biurek, ~80 ms na ruch,
 Mission Control zgodny, przetrwa restart Docka. T49: przeniesienie na inny monitor też działa
 (~100 ms). Następny krok: `restore` oparty na tej operacji zamiast przeciągania.
+
+### P10 ✅ WMBridge: zwykłe okna na inne biurko (2026-11-28)
+Wśród 100 klas `SLSBridged*Operation` (macOS 27.2.1) jest `SLSBridgedMoveWindowsToManagedSpaceOperation`
+(`-initWithWindows:spaceID:`, okna jako `NSArray` liczb, ID przestrzeni `UInt64`), wysyłana tak samo
+jak w P9 (`-performWithWMBridgeDelegate`). Kod: `bridgedMoveWindows` w `Sources/DragRestore.swift`,
+test `winmove <ID biurka> <ID okna…>` i `winmove list`. Wynik T65: cudze okno (Finder) przechodzi na
+inne biurko w ~80 ms i wraca, bez Mission Control i bez SIP. Do sprawdzenia: biurko na innym
+monitorze, okna z innych przestrzeni (niewidoczne), pozycja okna po przeniesieniu. Są też
+`SLSBridgedAddWindowsToSpacesOperation`, `SLSBridgedRemoveWindowsFromSpacesOperation`,
+`SLSBridgedSpaceAddWindowsAndRemoveFromSpacesOperation` i `SLSBridgedSpaceCreateOperation`
+(tworzenie biurek), jeszcze nietestowane. Pod funkcję „Okna na biurkach” (TODO.md).
 
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.

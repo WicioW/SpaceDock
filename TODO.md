@@ -120,18 +120,39 @@ monitora. Warto podejrzeć (opis z ich strony, 2026-11-28, nie testowane):
 - Karty przeglądarki: u nich są, u nas odrzucone (docs/improvements.md, decyzja 2026-11-27) — nie
   wracać bez nowej decyzji.
 
-## Przywracanie okien na zwykłych biurkach (2026-11-28) — pomysł
+## Okna na zwykłych biurkach (2026-11-28) — w toku, gałąź `desktop-windows`
 
-Dziś SpaceDock przywraca kolejność przestrzeni: apki pełnoekranowe i biurka. Pomysł: gdy na biurku
-w danym układzie są otwarte np. 3 apki (zwykłe okna, nie pełny ekran), po przywróceniu też wracają
-na to biurko (i na ten monitor). Konkurencja robi właśnie to (LayoutKeeper, Volta, StickySpaces,
-SnapState; `research/1-seo.md`, sekcja 4), ale pomija pełny ekran — razem z naszym byłoby pełne.
+Dziś SpaceDock przywraca kolejność przestrzeni: apki pełnoekranowe i biurka. Teraz także zwykłe
+okna na biurkach: np. trzy okna Findera ułożone na lewą połowę, prawą górę i prawą dół wracają na
+to samo biurko, monitor i miejsce. Konkurencja (LayoutKeeper, Volta, StickySpaces, SnapState;
+`research/1-seo.md`, sekcja 4) robi okna, ale pomija pełny ekran — razem z naszym jest pełne.
 
-**Do ustalenia:**
-- Tylko biurko i monitor, czy też pozycja i rozmiar okna na nim.
-- Jak przenosić okna między przestrzeniami: od macOS 26 jest na to sposób (LayoutKeeper wymaga 26+);
-  na macOS 15 inne apki piszą, że bez wyłączenia SIP się nie da — sprawdzić w SkyLight.
-- Dopasowanie okien (numer okna, tytuł, jak przy pełnym ekranie), apki z kilkoma oknami, okna
-  zminimalizowane, Split View.
-- Zapis: rozszerzyć wpis biurka w `layout-sets.json` o listę okien; zgodność ze starymi zapisami.
-- Wygląd kafelka biurka w oknie (ikony apek na biurku) w obu wyglądach.
+**Wykonalność:** ✅ T65 / P10 (docs/experiments.md): `SLSBridgedMoveWindowsToManagedSpaceOperation`
+przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macOS 27.2.1).
+
+**Ustalenia (2026-11-28/29):**
+- Q1: przywracamy biurko, monitor **oraz pozycję i rozmiar** okna. Ułożone kafelkami i ustawione
+  ręcznie to dla nas to samo (macOS nie wystawia „ułożone”); sprawdzić, czy po przywróceniu
+  macOS traktuje je jak ułożone.
+- Q2: liczą się zwykłe okna zwykłych apek, widoczne, niezminimalizowane; bez apek z samego paska
+  menu, bez SpaceDock, bez okien na wszystkich biurkach.
+- Q3: dopasowanie jak dla pełnego ekranu: numer okna, potem apka + tytuł, potem apka.
+- Q4: okna spoza zapisu zostają, gdzie są („Zostaw / Schowaj” dalej tylko dla pełnego ekranu).
+- Q5: brakujące biurko SpaceDock tworzy (`SLSBridgedSpaceCreateOperation`, do testu); zapas:
+  okna na ostatnie biurko tego monitora.
+- Q6: tylko macOS 26+; na starszych jak dziś, w ustawieniach dopisek.
+- Q7: ustawienie „Przywracaj też okna na biurkach”, domyślnie włączone na 26+.
+- Q8: kafelek biurka = miniatura ułożenia okien z małymi ikonami apek, do 4; przy więcej lista
+  rozwijana pod spodem; w obu wyglądach.
+- Q9: pozycja jako proporcja widocznego obszaru ekranu (bez paska menu i Docka); jeśli w testach
+  nie zadziała dobrze, zapis w pikselach i użytkownik poprawia sam.
+- Q10: odtwarzamy też kolejność nakładania (podnoszenie okien w zapisanej kolejności).
+- Q11: „układ inny niż zapis” tylko gdy okno jest na złym biurku / monitorze albo odbiega o
+  więcej niż ~5% ekranu; drobne przesunięcia przywracamy bez ostrzeżenia.
+- Q12: kolory w miniaturze jak na kafelkach: czerwony brak okna, żółty inne biurko / miejsce,
+  niebieski spoza zapisu.
+
+**Etapy:** 1. dane i zapis okien biurek (zgodnie ze starymi zapisami); 2. przywracanie (biurko,
+potem ramka przez Dostępność, potem kolejność); 3. tworzenie brakujących biurek; 4. stany i
+„inny niż zapis”; 5. miniatura w zwykłym wyglądzie i w neonie; 6. ustawienie, macOS 26+,
+dokumentacja, test na prawdziwym odłączeniu monitora.

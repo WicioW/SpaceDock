@@ -69,6 +69,63 @@ func spacesList() -> AXUIElement? {
     return missionControlRoots().lazy.compactMap { find($0, 0) }.first
 }
 
+/// Adds desktops at the end of displays' bars: `counts` = display UUID → how many. Mission Control
+/// opens for a moment and its "+" of each display's bar (`mc.spaces.add`, picked by where it sits
+/// on screen) is pressed through Accessibility (no mouse); SkyLight has no operation that adds a
+/// desktop to the bar (`SpaceCreate` makes a Space outside it). TODO.md, "Okna na biurkach", Q5.
+@discardableResult
+func addDesktops(_ counts: [String: Int]) -> Bool {
+    let wanted = counts.filter { $0.value > 0 }
+    guard !wanted.isEmpty, AXIsProcessTrusted() else { return wanted.isEmpty }
+    func desktops(_ uuid: String) -> Int { liveDisplays().first { $0.uuid == uuid }?.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.count ?? 0 }
+    let before = Dictionary(uniqueKeysWithValues: wanted.keys.map { ($0, desktops($0)) })
+    openMissionControl()
+    defer { closeMissionControl() }
+    var buttons: [AXUIElement] = []
+    func find(_ el: AXUIElement, _ depth: Int) {
+        if (attr(el, kAXIdentifierAttribute) as String?) == "mc.spaces.add" { buttons.append(el); return }
+        guard depth < 8 else { return }
+        children(el).forEach { find($0, depth + 1) }
+    }
+    guard waitUntil(timeout: 2, { buttons = []; missionControlRoots().forEach { find($0, 0) }; return !buttons.isEmpty }) else {
+        print("  ✗ Mission Control: brak przycisku dodawania biurka"); return false
+    }
+    let monitors = activeMonitors()
+    var ok = true
+    for (uuid, n) in wanted {
+        guard let bounds = monitors.first(where: { $0.uuid == uuid })?.bounds,
+              let add = buttons.first(where: { frame($0).map { bounds.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false }) ?? (monitors.count == 1 ? buttons.first : nil) else {
+            print("  ✗ brak przycisku „+” dla monitora \(uuid.prefix(4))"); ok = false; continue
+        }
+        for k in 1...n {
+            AXUIElementPerformAction(add, kAXPressAction as CFString)
+            let grew = waitUntil(timeout: 2) { desktops(uuid) >= (before[uuid] ?? 0) + k }
+            print("  \(grew ? "+" : "✗") biurko na monitorze \(uuid.prefix(4))")
+            if !grew { ok = false; break }
+        }
+    }
+    Thread.sleep(forTimeInterval: 0.3)   // the new thumbnails settle before Esc
+    return ok
+}
+
+/// Saved desktops a display lacks now (macOS drops a display's first desktop when it goes away).
+func missingDesktops(_ saved: Layout) -> [String: Int] {
+    Dictionary(uniqueKeysWithValues: liveDisplays().compactMap { d -> (String, Int)? in
+        let want = (saved[d.uuid] ?? []).filter(\.isDesktop).count
+        let have = d.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.count
+        return want > have ? (d.uuid, want - have) : nil
+    })
+}
+
+/// `mcadd <display prefix | .> [n]`: test, n desktops (1) at the end of that display's bar.
+func mcaddCommand(_ args: [String]) {
+    let displays = liveDisplays()
+    guard let d = args.first == "." || args.isEmpty ? displays.first : displays.first(where: { $0.uuid.hasPrefix(args[0]) }) else { print("mcadd <monitor|.> [n]"); return }
+    let n = args.dropFirst().first.flatMap(Int.init) ?? 1
+    let t0 = Date()
+    print("wynik: \(addDesktops([d.uuid: n]))", String(format: "(%.1f s)", Date().timeIntervalSince(t0)))
+}
+
 /// Every Spaces bar in Mission Control (one per display with "Displays have separate Spaces").
 func spacesLists() -> [AXUIElement] {
     var out: [AXUIElement] = []

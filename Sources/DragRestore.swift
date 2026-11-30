@@ -44,6 +44,7 @@ struct LiveSpace: Equatable {
     let bundle: String          // desktopID for a desktop
     var window: CGWindowID? = nil
     var title = ""
+    var windows: Set<CGWindowID> = []   // a desktop's ordinary windows: which saved desktop it is
 }
 
 /// Which live Space goes to each saved place. Strongest evidence first, over all saved places,
@@ -68,7 +69,11 @@ func matchSpaces(current: [String: [LiveSpace]], saved: [String: [Entry]])
         // Window numbers are reused after a restart, by any app: same number counts only within the app.
         { e, _, p in e.window != nil && p.space.window == e.window && p.space.bundle == e.bundleID },
         { e, _, p in !e.isDesktop && !e.title.isEmpty && p.space.bundle == e.bundleID && p.space.title == e.title },
-        { e, d, p in p.display == d && p.space.bundle == e.bundleID },
+        // A desktop: the one holding some of its saved windows (desktops are otherwise alike, and
+        // taking the first one moved every window to another desktop, 2026-11-30).
+        { e, d, p in e.isDesktop && p.display == d && p.space.bundle == desktopID
+            && !p.space.windows.isDisjoint(with: (e.windows ?? []).compactMap(\.window)) },
+        { e, d, p in !e.isDesktop && p.display == d && p.space.bundle == e.bundleID },
         { e, _, p in !e.isDesktop && p.space.bundle == e.bundleID },
     ]
     var pick: [String: [Int: Int]] = [:]   // display → saved index → Space ID
@@ -76,6 +81,16 @@ func matchSpaces(current: [String: [LiveSpace]], saved: [String: [Entry]])
         for (d, i) in places where pick[d]?[i] == nil {
             if let j = pool.firstIndex(where: { rule(saved[d]![i], d, $0) }) { pick[d, default: [:]][i] = pool.remove(at: j).space.id }
         }
+    }
+    // Desktops not told apart by their windows: the last free desktops of their display, in saved
+    // order. Desktops not in the save stand first on the bar (`targetLayout`), so the same ones are
+    // taken again next time; the first free ones made every restore move them (2026-11-30).
+    for d in saved.keys.sorted() where current[d] != nil {
+        let need = saved[d]!.indices.filter { saved[d]![$0].isDesktop && pick[d]?[$0] == nil }
+        let free = pool.indices.filter { pool[$0].display == d && pool[$0].space.bundle == desktopID }
+        let take = free.count >= need.count ? Array(free.suffix(need.count)) : free
+        for (i, j) in zip(need, take) { pick[d, default: [:]][i] = pool[j].space.id }
+        for j in take.sorted(by: >) { pool.remove(at: j) }
     }
     return (pick, pool)
 }
@@ -256,11 +271,12 @@ private func moveToDisplay(_ spaceID: Int, _ display: String) -> Bool {
 @discardableResult
 /// Target bars for the live Spaces (`targetLayout` on what SkyLight shows now).
 func liveTarget(saved: Layout, titles: [CGWindowID: String]) -> Bars {
+    let desktopWindowIDs = liveDesktopWindowIDs()
     let current = Dictionary(uniqueKeysWithValues: liveDisplays().map { d in
         (d.uuid, d.spaces.compactMap { s in
             s.isFullScreen
                 ? bundleID(s.pid).map { LiveSpace(id: s.id, bundle: $0, window: s.windowID, title: s.windowID.flatMap { titles[$0] } ?? "") }
-                : LiveSpace(id: s.id, bundle: desktopID)
+                : LiveSpace(id: s.id, bundle: desktopID, windows: desktopWindowIDs[s.id] ?? [])
         })
     })
     return targetLayout(current: current, saved: saved)

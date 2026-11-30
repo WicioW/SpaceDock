@@ -86,8 +86,9 @@ final class Model: ObservableObject {
     @Published var current = ""
     @Published var live: [String: [String]] = [:]
     @Published var liveSpaces: [String: [LiveSpace]] = [:]   // bars now, for the saved-vs-live tiles
-    @Published var liveWindows: [LiveWindow] = []   // ordinary windows on desktops now (no titles: no AX in the 2 s poll)
+    @Published var liveWindows: [LiveWindow] = []   // ordinary windows on desktops now (no titles: no AX in the 0.5 s poll)
     @Published var visible: [String: CGRect] = [:]  // each display's visible area, for window frames as shares
+    private var pendingWindows: [LiveWindow] = []
     @Published var screens = (try? JSONDecoder().decode([String: ScreenInfo].self, from: Data(contentsOf: screensFile))) ?? [:]
     @Published var selection: String? { didSet { if selection != oldValue { clearKeyboard() } } }
     @Published var busy = false
@@ -96,14 +97,19 @@ final class Model: ObservableObject {
     @Published var trusted = AXIsProcessTrusted()
     @Published var loginItem = SMAppService.mainApp.status == .enabled
     private var timer: Timer?
+    private var windowTimer: Timer?
     private var watcher: Timer?
     private var arrows: Any?
 
     init() {
+        liveWindows = liveDesktopWindows(liveDisplays(), titles: false)   // no "missing" flash at start
+        pendingWindows = liveWindows
         refresh()
         selection = current
         expanded = [current]
         timer = .scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
+        // Windows alone, more often: a window moved, minimized or hidden shows in ~1 s, not 2–4 s.
+        windowTimer = .scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refreshWindows() }
         // Global shortcuts: save asks before replacing a save (as the button does); restore beeps
         // when there is nothing to restore.
         let restore = { [weak self] (openApps: Bool) in
@@ -215,6 +221,21 @@ final class Model: ObservableObject {
         clearKeyboard()
     }
 
+    /// The ordinary windows on desktops, every 0.5 s while a window of ours is shown (no AX:
+    /// window list and SkyLight only; ~2% CPU), every 2 s otherwise (`refresh`).
+    /// Taken only when two reads in a row agree: mid Space switch (or minimize) macOS reports
+    /// windows slid aside, and those frames made tiles flash yellow (log 2026-11-30). The first
+    /// read after our window shows again is taken at once: the last one may be minutes old.
+    private var windowsShown = false
+    func refreshWindows(always: Bool = false) {
+        let shown = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) }
+        defer { windowsShown = shown }
+        guard shown || always else { return }
+        let windows = liveDesktopWindows(liveDisplays(), titles: false)
+        if (shown && !windowsShown) || windows == pendingWindows, windows != liveWindows { liveWindows = windows }
+        pendingWindows = windows
+    }
+
     func refresh() {
         let t = AXIsProcessTrusted()
         if t != trusted { trusted = t }
@@ -231,15 +252,17 @@ final class Model: ObservableObject {
         if order != live { live = order }
         // ponytail: no AX titles here (polled every 2 s), so the diff matches by window and app
         // only; a restore also uses titles, which matters only for two windows of one app after a restart.
-        let spaces = Dictionary(uniqueKeysWithValues: liveDisplays().map { d in
+        if !windowsShown { refreshWindows(always: true) }   // the 0.5 s poll rests while no window of ours is shown
+        let displaysNow = liveDisplays(), windows = pendingWindows
+        let windowIDs = Dictionary(grouping: windows, by: \.space).mapValues { Set($0.map(\.id)) }
+        let spaces = Dictionary(uniqueKeysWithValues: displaysNow.map { d in
             (d.uuid, d.spaces.compactMap { s -> LiveSpace? in
                 s.isFullScreen ? bundleID(s.pid).map { LiveSpace(id: s.id, bundle: $0, window: s.windowID) }
-                    : s.isSplitView ? nil : LiveSpace(id: s.id, bundle: desktopID)
+                    : s.isSplitView ? nil : LiveSpace(id: s.id, bundle: desktopID, windows: windowIDs[s.id] ?? [])
             })
         })
         if spaces != liveSpaces { liveSpaces = spaces }
-        let windows = liveDesktopWindows(liveDisplays(), titles: false), areas = visibleFrames()
-        if windows != liveWindows { liveWindows = windows }
+        let areas = visibleFrames()
         if areas != visible { visible = areas }
         var s = screens
         for screen in NSScreen.screens {
@@ -257,7 +280,7 @@ final class Model: ObservableObject {
     func demo(_ file: String) {
         struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo] }
         guard let d = try? JSONDecoder().decode(Demo.self, from: Data(contentsOf: URL(fileURLWithPath: file))) else { return }
-        timer?.invalidate(); watcher?.invalidate()
+        timer?.invalidate(); windowTimer?.invalidate(); watcher?.invalidate()
         trusted = true; current = d.current; screens = d.screens; selection = d.current; expanded = [d.current]
         let layout = saved[d.current] ?? [:]
         live = layout.mapValues { $0.map(\.key) }
@@ -514,7 +537,9 @@ final class Model: ObservableObject {
         let data = PanelData(self, key: current)
         let n = data.tiles.filter { [.moved, .missing, .noFullScreen].contains($0.state) }.count + data.windowDiffs
         guard n > 0 else { return }
-        log("Po przywróceniu różnice: \(n)")
+        let tiles = data.tiles.filter { $0.state != .ok && $0.state != .unsaved }.map { "\($0.entry.app) \($0.state)" }
+        let windows = data.tiles.flatMap(\.windows).filter(\.differs).map { "\($0.window.app)#\($0.window.window ?? 0) \($0.state)" }
+        log("Po przywróceniu różnice: \(n) (przestrzenie: \(tiles.joined(separator: ", ")); okna: \(windows.joined(separator: ", ")))")
         var i = info; i.problems = n
         Overlay.flash(i)
     }
@@ -1587,6 +1612,7 @@ struct SpaceTile: View {
     private var entry: Entry { tile.entry }
     private var windowDiffs: Int { tile.windows.filter(\.differs).count }
     private var guests: Int { tile.windows.filter { $0.state == .guest }.count }
+    private var missingWindows: Int { tile.windows.filter { $0.state == .missing }.count }
 
     /// Yellow text is unreadable on the light background: a darker yellow there.
     private static let yellow = Color(nsColor: NSColor(name: nil) {
@@ -1599,7 +1625,8 @@ struct SpaceTile: View {
     private var mark: (text: String, color: Color)? {
         switch tile.state {
         case .ok:
-            windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Self.yellow)
+            missingWindows > 0 ? (String(localized: "Brak okien: \(missingWindows)"), .red)
+                : windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Self.yellow)
                 : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Self.yellow) : nil
         case .moved: (String(localized: "Przestawione") + " › \(tile.now)", Self.yellow)
         case .unsaved: (String(localized: "Nie zapisane"), .blue)

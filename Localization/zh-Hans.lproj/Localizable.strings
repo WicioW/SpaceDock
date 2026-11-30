@@ -228,3 +228,4 @@
 "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy." = "普通窗口回到原来的桌面、显示器和位置。不在布局中的窗口保持不动。";
 "Wymaga macOS 26 lub nowszego." = "需要 macOS 26 或更高版本。";
 "Okna z innych biurek: %lld" = "来自其他桌面的窗口：%lld";
+"Brak okien: %lld" = "缺少窗口：%lld";

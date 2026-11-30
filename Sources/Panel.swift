@@ -363,8 +363,7 @@ struct PanelData {
             return ts
         }
         let live = model.liveWindows
-        let liveDesks = (model.liveSpaces[d] ?? []).filter { $0.bundle == desktopID }.map(\.id)
-        let targets = desktopTargets(saved: entries, live: liveDesks)
+
         // Every saved window of the layout, matched once over all displays.
         let all = layout.keys.sorted().flatMap { disp in (layout[disp] ?? []).filter(\.isDesktop).flatMap { $0.windows ?? [] }.map { (disp, $0) } }
         let pairs = matchWindows(saved: all.map(\.1), live: live)
@@ -372,7 +371,9 @@ struct PanelData {
         let taken = Set(pairs.map(\.live))
         var offset = all.firstIndex { $0.0 == d } ?? all.count
         func share(_ w: LiveWindow) -> CGRect? {
-            guard let a = model.visible[w.display], a.width > 0, a.height > 0 else { return nil }
+            // A window whose middle is off its display is mid Space switch: macOS slides the
+            // desktops' windows aside while it animates (log 2026-11-30: x + 1566); no frame then.
+            guard let a = model.visible[w.display], a.width > 0, a.height > 0, a.contains(CGPoint(x: w.bounds.midX, y: w.bounds.midY)) else { return nil }
             return CGRect(x: (w.bounds.minX - a.minX) / a.width, y: (w.bounds.minY - a.minY) / a.height,
                           width: w.bounds.width / a.width, height: w.bounds.height / a.height)
         }
@@ -380,7 +381,7 @@ struct PanelData {
             let saved = e.windows ?? []
             defer { offset += saved.count }
             guard k < desks.count else { continue }
-            let target = k < targets.count ? targets[k] : nil
+            let target = ts[desks[k]].space   // the desktop the Spaces match took for it (its windows first)
             var wins = saved.enumerated().map { i, w -> WindowTile in
                 guard let j = pairOf[offset + i] else { return WindowTile(window: w, state: .missing) }
                 let l = live[j]
@@ -1354,7 +1355,8 @@ struct PanelTileView: View {
                 .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1))
             HStack(spacing: 6) {
                 let diffs = tile.windows.filter(\.differs).count
-                Text(verbatim: U("Okna") + " \(tile.windows.count)").foregroundStyle(diffs > 0 ? th.w : th.t)
+                let missing = tile.windows.contains { $0.state == .missing }
+                Text(verbatim: U("Okna") + " \(tile.windows.count)").foregroundStyle(missing ? th.e : diffs > 0 ? th.w : th.t)
                 if tile.windows.count > 4 {
                     Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
                         Text(verbatim: open ? "▴" : "▾").foregroundStyle(th.k).frame(width: 14)

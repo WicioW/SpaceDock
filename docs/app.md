@@ -254,8 +254,9 @@ Ikona w pasku menu ma etykietę „SpaceDock”.
 ## Okna na zwykłych biurkach (od 2026-11-29, macOS 26+)
 
 Zapis biurka (`Entry.windows`, `layout-sets.json`) ma listę jego zwykłych okien od przodu: apka,
-tytuł, numer okna i ramka jako proporcja widocznego obszaru monitora (bez paska menu i Docka; lewa
-połowa zostaje lewą połową przy innej rozdzielczości). Liczą się okna zwykłych apek, widoczne, co
+tytuł, numer okna i ramka jako proporcja całego ekranu monitora (lewa połowa zostaje lewą połową przy innej
+rozdzielczości; nie obszaru bez paska menu i Docka, bo macOS podaje go inaczej przy apce
+pełnoekranowej i okna „skakały” przy zmianie przestrzeni). Liczą się okna zwykłych apek, widoczne, co
 najmniej 100 × 60, leżące na dokładnie jednym biurku (zminimalizowane są na żadnym, okna „na
 wszystkich biurkach” na kilku); bez apek z paska menu i bez SpaceDock (`liveDesktopWindows`).
 Stare zapisy nie mają listy i działają jak dawniej.
@@ -263,9 +264,21 @@ Stare zapisy nie mają listy i działają jak dawniej.
 Przywracanie (`restoreDesktopWindows`, po ułożeniu przestrzeni, każdą metodą): dopasowanie jak dla
 pełnego ekranu (numer okna, potem apka + tytuł, potem apka; tytuły szukane tylko, gdy numer nie
 pasuje), k-te zapisane biurko monitora = k-te z biurek z zapisu na pasku (`desktopTargets`; przy
-za małej liczbie biurek ostatnie), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
+za małej liczbie biurek ostatnie; zanim do tego dojdzie, brakujące biurka dodaje Mission Control:
+otwiera się na chwilę, a „+” paska danego monitora jest naciskany przez Dostępność, `addDesktops`,
+test `mcadd`; SkyLight nie ma operacji dodającej biurko do paska), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
 (P10, ~80 ms, bez SIP), potem pozycja i rozmiar przez Dostępność (pozycja, rozmiar, pozycja),
-potem kolejność nakładania (`AXRaise`, tylko na widocznych biurkach). Okna spoza zapisu zostają.
+potem kolejność nakładania (`AXRaise`, tylko na widocznych biurkach). Okna z zapisu, które są
+zminimalizowane, najpierw się rozwijają: na macOS 27 zminimalizowane okno dalej należy do swojego
+biurka i ma ostatnią ramkę na liście okien; odróżnia je `SLSWindowIsOrderedIn` (bez Dostępności,
+zapis i odczyt co 0,5 s je pomijają), a Dostępność jest potrzebna tylko dla okien do rozwinięcia
+albo przestawienia. Tak samo wyglądają okna apki ukrytej (⌘H): taka apka jest odkrywana w całości
+(`unhide`), bez szukania okna przez Dostępność (ukryta apka nie podaje okien, a przeszukiwanie jej
+elementów trwało ~2 s). Stany okien w oknie apki czyta osobny odczyt co 0,5 s, gdy okno apki
+widać, a co 2 s, gdy nie (sama lista okien i SkyLight, bez Dostępności; apki zwykłe zapamiętane
+na 30 s, bo `activationPolicy` pyta LaunchServices przez XPC: ~0,8% CPU zamiast ~4%). Stan
+zmienia się dopiero, gdy dwa kolejne odczyty się zgadzają (zmianę widać po ~0,5–1 s): w trakcie
+animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają.
 Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
 
 W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i przy

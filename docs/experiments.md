@@ -307,6 +307,12 @@ następnej zmiany przestrzeni: zamknięte od razu oddawało fokus głównemu okn
 wracał na jego biurko. ✅ działa (2026-11-29).
 Biurko z oknami: aktywacja jego okna z przodu (`goTo`).
 
+### P12 ✅ Dodawanie biurka (2026-11-30)
+Wśród operacji `SLSBridged*` jest tylko `SpaceCreateOperation` (`-initWithOptions:values:`), odpowiednik
+`SLSSpaceCreate`, który robi przestrzeń poza paskiem (Mission Control jej nie pokazuje). Biurko na
+pasek dodaje „+” w Mission Control (`mc.spaces.add`, `AXPress`): `mcadd .` → nowe biurko na końcu
+paska w 0,6 s, z otwarciem i zamknięciem Mission Control (`addDesktops`).
+
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.
 - **AeroSpace / własne wirtualne biurka:** rezygnacja z przestrzeni macOS i pełnego ekranu.

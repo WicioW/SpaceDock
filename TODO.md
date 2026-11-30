@@ -134,7 +134,7 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q1: przywracamy biurko, monitor **oraz pozycję i rozmiar** okna. Ułożone kafelkami i ustawione
   ręcznie to dla nas to samo (macOS nie wystawia „ułożone”); sprawdzić, czy po przywróceniu
   macOS traktuje je jak ułożone.
-- Q2: liczą się zwykłe okna zwykłych apek, widoczne, niezminimalizowane; bez apek z samego paska
+- Q2: liczą się zwykłe okna zwykłych apek, widoczne, niezminimalizowane (zmiana 2026-11-30: okno z zapisu zminimalizowane teraz przywrócenie rozwija); bez apek z samego paska
   menu, bez SpaceDock, bez okien na wszystkich biurkach.
 - Q3: dopasowanie jak dla pełnego ekranu: numer okna, potem apka + tytuł, potem apka.
 - Q4: okna spoza zapisu zostają, gdzie są („Zostaw / Schowaj” dalej tylko dla pełnego ekranu).
@@ -144,7 +144,7 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q7: ustawienie „Przywracaj też okna na biurkach”, domyślnie włączone na 26+.
 - Q8: kafelek biurka = miniatura ułożenia okien z małymi ikonami apek, do 4; przy więcej lista
   rozwijana pod spodem; w obu wyglądach.
-- Q9: pozycja jako proporcja widocznego obszaru ekranu (bez paska menu i Docka); jeśli w testach
+- Q9: pozycja jako proporcja ekranu (2026-11-30: całego ekranu monitora, nie obszaru bez paska menu i Docka, bo ten zmienia się przy apce pełnoekranowej); jeśli w testach
   nie zadziała dobrze, zapis w pikselach i użytkownik poprawia sam.
 - Q10: odtwarzamy też kolejność nakładania (podnoszenie okien w zapisanej kolejności).
 - Q11: „układ inny niż zapis” tylko gdy okno jest na złym biurku / monitorze albo odbiega o
@@ -152,7 +152,7 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q12: kolory w miniaturze jak na kafelkach: czerwony brak okna, żółty inne biurko / miejsce,
   niebieski spoza zapisu.
 
-**Stan (2026-11-29):** ✅ 1, 2, 4, 5, ustawienie i opis (docs/app.md); 3 (tworzenie biurek) później; test na prawdziwym odłączeniu monitora do zrobienia.
+**Stan (2026-11-30):** ✅ 1–5, ustawienie i opis (docs/app.md); 3: brakujące biurka dodaje Mission Control („+” przez Dostępność, ~0,6 s, `addDesktops`); test na prawdziwym odłączeniu monitora do zrobienia.
 
 **Etapy:** 1. dane i zapis okien biurek (zgodnie ze starymi zapisami); 2. przywracanie (biurko,
 potem ramka przez Dostępność, potem kolejność); 3. tworzenie brakujących biurek; 4. stany i

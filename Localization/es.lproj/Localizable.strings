@@ -228,3 +228,4 @@
 "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy." = "Las ventanas normales vuelven a su escritorio, pantalla y lugar. Las que no están en la disposición se quedan donde están.";
 "Wymaga macOS 26 lub nowszego." = "Requiere macOS 26 o posterior.";
 "Okna z innych biurek: %lld" = "Ventanas de otros escritorios: %lld";
+"Brak okien: %lld" = "Faltan ventanas: %lld";

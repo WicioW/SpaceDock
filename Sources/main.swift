@@ -13,6 +13,15 @@ private func sym<T>(_ name: String, _: T.Type) -> T {
 private let SLSMainConnectionID = sym("SLSMainConnectionID", (@convention(c) () -> Int32).self)
 private let SLSCopyManagedDisplaySpaces = sym("SLSCopyManagedDisplaySpaces", (@convention(c) (Int32) -> Unmanaged<CFArray>).self)
 private let SLSCopySpacesForWindows = sym("SLSCopySpacesForWindows", (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
+private let SLSWindowIsOrderedIn = sym("SLSWindowIsOrderedIn", (@convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32).self)
+
+/// A window is ordered in: on its desktop, shown or not. Minimized windows (and windows of a
+/// hidden app) are ordered out, while macOS 27 keeps them on their desktop in the window list
+/// (probe 2026-11-30). No AX, so cheap enough for every window every 2 s.
+func isOrderedIn(_ id: CGWindowID) -> Bool {
+    var v: UInt8 = 1
+    return SLSWindowIsOrderedIn(SLSMainConnectionID(), id, &v) != 0 || v != 0
+}
 
 /// Spaces a window is on (selector 7: all of them), e.g. the desktop holding an ordinary window.
 func spaces(ofWindow id: CGWindowID) -> [Int] {
@@ -74,8 +83,8 @@ struct SavedWindow: Codable, Equatable {
     let app: String
     var title: String
     var window: CGWindowID?
-    /// Position and size as shares of the display's visible area (without menu bar and Dock),
-    /// 0…1 from its top left: a left half stays a left half at another resolution.
+    /// Position and size as shares of the display's area, 0…1 from its top left: a left half
+    /// stays a left half at another resolution.
     var frame: CGRect
 }
 
@@ -478,16 +487,12 @@ func currentLayout() -> Layout {
     return layout
 }
 
-/// Visible area (without menu bar and Dock) of each connected display, in window-server
-/// coordinates (top left of the main display = 0, y down), like `kCGWindowBounds`.
+/// Each connected display's whole area in window-server coordinates (top left of the main
+/// display = 0, y down), like `kCGWindowBounds`: what window frames are shares of. Not the area
+/// without menu bar and Dock: macOS reports that one larger while a full-screen app is shown, so
+/// windows seemed to move whenever the shown Space changed (2026-11-30).
 func visibleFrames() -> [String: CGRect] {
-    let mainHeight = NSScreen.screens.first?.frame.height ?? 0
-    return Dictionary(NSScreen.screens.compactMap { screen -> (String, CGRect)? in
-        guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-              let u = CGDisplayCreateUUIDFromDisplayID(n)?.takeRetainedValue() else { return nil }
-        let v = screen.visibleFrame
-        return (CFUUIDCreateString(nil, u) as String, CGRect(x: v.minX, y: mainHeight - v.maxY, width: v.width, height: v.height))
-    }, uniquingKeysWith: { a, _ in a })
+    Dictionary(activeMonitors().map { ($0.uuid, $0.bounds) }, uniquingKeysWith: { a, _ in a })
 }
 
 /// An ordinary window on a desktop now: where it is in window-server coordinates.
@@ -500,6 +505,7 @@ struct LiveWindow: Equatable {
     let space: Int
     let display: String
     let bounds: CGRect
+    var minimized = false   // ordered out: minimized, or its app hidden
 }
 
 /// Ordinary windows on desktops, front to back. Only windows of regular apps (not menu bar
@@ -507,7 +513,25 @@ struct LiveWindow: Equatable {
 /// is a desktop: minimized windows are on none, windows on all desktops on several, and the
 /// toolbars of full-screen apps on their own full-screen Space (probe 2026-11-29).
 /// Titles come through Accessibility: without Screen Recording the window list has none.
-func liveDesktopWindows(_ displays: [Display], titles wantTitles: Bool = true) -> [LiveWindow] {
+/// Minimized windows: on macOS 27 they keep their desktop and last frame in the window list
+/// (probe 2026-11-30); `isOrderedIn` tells them apart. `.include` (restore: it brings them
+/// back, marked `minimized`), `.skip` (save, the 2 s poll).
+enum MinimizedWindows { case include, skip }
+
+/// The app of a pid when it is a regular one (Dock icon), remembered: `activationPolicy` asks
+/// LaunchServices over XPC on every read, most of the 0.5 s window poll's cost (sample
+/// 2026-11-30); so does `isTerminated`. Forgotten every 30 s (a reused pid, a policy changed).
+private var regularApps: [pid_t: NSRunningApplication?] = [:]
+private var regularAppsSince = Date()
+func regularApp(_ pid: pid_t) -> NSRunningApplication? {
+    if Date().timeIntervalSince(regularAppsSince) > 30 { regularApps = [:]; regularAppsSince = Date() }
+    if let known = regularApps[pid] { return known }
+    let app = NSRunningApplication(processIdentifier: pid).flatMap { $0.activationPolicy == .regular ? $0 : nil }
+    regularApps[pid] = app
+    return app
+}
+
+func liveDesktopWindows(_ displays: [Display], titles wantTitles: Bool = true, minimized: MinimizedWindows = .skip) -> [LiveWindow] {
     let desktops = Dictionary(displays.flatMap { d in d.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.map { ($0.id, d.uuid) } },
                               uniquingKeysWith: { a, _ in a })
     let me = ProcessInfo.processInfo.processIdentifier
@@ -515,28 +539,46 @@ func liveDesktopWindows(_ displays: [Display], titles wantTitles: Bool = true) -
     // Titles only help to match a window after its app restarted (new numbers), so they are
     // looked up cheaply: the shown desktops' windows first, a window elsewhere one by one
     // (`axWindow`, stops when found), and nothing without Accessibility (every lookup would fail).
-    let trusted = wantTitles && AXIsProcessTrusted()
-    var shown: [pid_t: [CGWindowID: String]] = [:]
+    let trusted = AXIsProcessTrusted()
+    var elements = AXCache()
     func title(_ pid: pid_t, _ id: CGWindowID) -> String {
-        guard trusted else { return "" }
-        if shown[pid] == nil {
-            shown[pid] = Dictionary(axWindows(pid: pid).compactMap { w in windowID(w).map { ($0, spacesLayoutTitle(w)) } }, uniquingKeysWith: { a, _ in a })
-        }
-        return shown[pid]?[id] ?? axWindow(pid: pid, id: id).map(spacesLayoutTitle) ?? ""
+        guard wantTitles, trusted else { return "" }
+        return elements.window(pid, id).map(spacesLayoutTitle) ?? ""
     }
     return info.compactMap { w in
         guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,
+              let b = w[kCGWindowBounds as String] as? [String: Double], (b["Width"] ?? 0) >= 100, (b["Height"] ?? 0) >= 60,
               let pidInt = w[kCGWindowOwnerPID as String] as? Int, pid_t(pidInt) != me,
-              let app = NSRunningApplication(processIdentifier: pid_t(pidInt)), app.activationPolicy == .regular,
+              let app = regularApp(pid_t(pidInt)),
               app.bundleIdentifier != Bundle.main.bundleIdentifier, app.bundleIdentifier != "io.github.wiciow.spacedock",
-              let num = w[kCGWindowNumber as String] as? Int,
-              let b = w[kCGWindowBounds as String] as? [String: Double] else { return nil }
+              let num = w[kCGWindowNumber as String] as? Int else { return nil }
         let bounds = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-        guard bounds.width >= 100, bounds.height >= 60 else { return nil }
         let on = spaces(ofWindow: CGWindowID(num))
         guard on.count == 1, let display = desktops[on[0]] else { return nil }
+        let out = !isOrderedIn(CGWindowID(num))
+        if out, minimized == .skip { return nil }
         return LiveWindow(id: CGWindowID(num), pid: app.processIdentifier, bundleID: app.bundleIdentifier ?? "?", app: app.localizedName ?? "?",
-                          title: title(app.processIdentifier, CGWindowID(num)), space: on[0], display: display, bounds: bounds)
+                          title: title(app.processIdentifier, CGWindowID(num)), space: on[0], display: display, bounds: bounds, minimized: out)
+    }
+}
+
+/// Window numbers per desktop (Space ID): tells desktops apart when matching them to a save.
+func liveDesktopWindowIDs(_ displays: [Display] = liveDisplays()) -> [Int: Set<CGWindowID>] {
+    Dictionary(grouping: liveDesktopWindows(displays, titles: false), by: \.space).mapValues { Set($0.map(\.id)) }
+}
+
+/// AX elements of windows, looked up once: an app's shown windows first, a window elsewhere by
+/// `axWindow` (which stops at the window, not at the end of the app's elements).
+struct AXCache {
+    private var shown: [pid_t: [CGWindowID: AXUIElement]] = [:]
+    private var found: [CGWindowID: AXUIElement?] = [:]
+    mutating func window(_ pid: pid_t, _ id: CGWindowID) -> AXUIElement? {
+        if shown[pid] == nil { shown[pid] = Dictionary(axWindows(pid: pid).compactMap { w in windowID(w).map { ($0, w) } }, uniquingKeysWith: { a, _ in a }) }
+        if let w = shown[pid]?[id] { return w }
+        if let w = found[id] { return w }
+        let w = axWindow(pid: pid, id: id)
+        found[id] = w
+        return w
     }
 }
 
@@ -544,8 +586,15 @@ func liveDesktopWindows(_ displays: [Display], titles wantTitles: Bool = true) -
 /// display's visible area.
 func desktopWindows(_ displays: [Display]) -> [Int: [SavedWindow]] {
     let visible = visibleFrames()
+    // Mid Space switch macOS reports the desktops' windows slid off their display: read again
+    // once the animation is over (up to ~1.5 s), so a save never keeps a frame from it.
+    var live = liveDesktopWindows(displays)
+    for _ in 0..<5 where live.contains(where: { w in visible[w.display].map { !$0.contains(CGPoint(x: w.bounds.midX, y: w.bounds.midY)) } ?? false }) {
+        Thread.sleep(forTimeInterval: 0.3)
+        live = liveDesktopWindows(displays)
+    }
     var out: [Int: [SavedWindow]] = [:]
-    for w in liveDesktopWindows(displays) {
+    for w in live {
         guard let area = visible[w.display], area.width > 0, area.height > 0 else { continue }
         let frame = CGRect(x: (w.bounds.minX - area.minX) / area.width, y: (w.bounds.minY - area.minY) / area.height,
                            width: w.bounds.width / area.width, height: w.bounds.height / area.height)
@@ -592,20 +641,63 @@ func restoreDesktopWindows(_ saved: Layout) {
     guard desktopWindowsSupported, AXIsProcessTrusted() else { return }
     let displays = liveDisplays()
     var want: [(window: SavedWindow, space: Int, display: String)] = []
+    // Which live desktop stands for each saved one: the same match as the Spaces restore (the
+    // desktop holding its windows first); a saved desktop with no match takes a desktop by place.
+    let ids = liveDesktopWindowIDs(displays)
+    let bars = Dictionary(uniqueKeysWithValues: displays.map { d in
+        (d.uuid, d.spaces.filter { !$0.isSplitView }.map { s in
+            s.isFullScreen ? LiveSpace(id: s.id, bundle: bundleID(s.pid) ?? "?", window: s.windowID) : LiveSpace(id: s.id, bundle: desktopID, windows: ids[s.id] ?? [])
+        })
+    })
+    let pick = matchSpaces(current: bars, saved: saved).pick
     for d in displays {
         let entries = saved[d.uuid] ?? []
-        let targets = desktopTargets(saved: entries, live: d.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.map(\.id))
-        for (k, e) in entries.filter(\.isDesktop).enumerated() where k < targets.count {
-            want += (e.windows ?? []).map { ($0, targets[k], d.uuid) }
+        let byPlace = desktopTargets(saved: entries, live: d.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.map(\.id))
+        for (k, i) in entries.indices.filter({ entries[$0].isDesktop }).enumerated() {
+            guard let target = pick[d.uuid]?[i] ?? (k < byPlace.count ? byPlace[k] : nil) else { continue }
+            want += (entries[i].windows ?? []).map { ($0, target, d.uuid) }
         }
     }
     guard !want.isEmpty else { return }
+    let t0 = Date()
     // Titles cost an AX search per window on a desktop not shown: only when a window lost its
     // number (its app restarted) and its title has to tell it apart.
-    let t0 = Date()
-    var live = liveDesktopWindows(displays, titles: false), pairs = matchWindows(saved: want.map(\.window), live: live)
-    if want.indices.contains(where: { i in !pairs.contains { $0.saved == i } && !want[i].window.title.isEmpty }) {
-        live = liveDesktopWindows(displays); pairs = matchWindows(saved: want.map(\.window), live: live)
+    var live = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include), pairs = matchWindows(saved: want.map(\.window), live: live)
+    let unmatchedLive = Set(live.indices).subtracting(pairs.map(\.live)).map { live[$0].bundleID }
+    if want.indices.contains(where: { i in !pairs.contains { $0.saved == i } && !want[i].window.title.isEmpty && unmatchedLive.contains(want[i].window.bundleID) }) {
+        live = liveDesktopWindows(displays, minimized: .include); pairs = matchWindows(saved: want.map(\.window), live: live)
+    }
+    // AX elements of the matched windows, one search per app (`axAllWindows` only when one is
+    // not among the shown desktops' windows).
+    var elements = AXCache()
+    func element(_ l: LiveWindow) -> AXUIElement? { elements.window(l.pid, l.id) }
+    // 0. minimized saved windows come back (TODO.md, Q2 changed 2026-11-30: a restore shows the
+    // layout's windows): on macOS 27 a minimized window keeps its desktop and its last frame in
+    // the window list (probe 2026-11-30). Out of the window order is minimized or a hidden app
+    // (⌘H): a hidden app is shown again whole, with no AX search (a hidden app lists no
+    // windows, and the search over its elements took ~2 s).
+    var shown = 0
+    var unhidden = Set<pid_t>()
+    for p in pairs where live[p.live].minimized {
+        let pid = live[p.live].pid
+        if let app = NSRunningApplication(processIdentifier: pid), app.isHidden {
+            if unhidden.insert(pid).inserted { app.unhide() }
+            continue
+        }
+        guard let ax = element(live[p.live]), (attr(ax, kAXMinimizedAttribute) as Bool?) == true else { continue }
+        AXUIElementSetAttributeValue(ax, kAXMinimizedAttribute as CFString, false as CFBoolean)
+        shown += 1
+    }
+    if !unhidden.isEmpty { print("  ↑ odkryte apki: \(unhidden.count)") }
+    if shown > 0 || !unhidden.isEmpty {
+        // macOS brings an un-minimized window to the desktop shown now: read the windows again,
+        // so the move below takes it to its own desktop.
+        Thread.sleep(forTimeInterval: shown > 0 ? 0.6 : 0.2)   // the Dock animation
+        if shown > 0 { print("  ↑ zminimalizowane z zapisu: \(shown)") }
+        let again = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include)
+        let index = Dictionary(again.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+        pairs = pairs.compactMap { p in index[live[p.live].id].map { (saved: p.saved, live: $0) } }
+        live = again
     }
     // 1. desktop (and display): one move per target desktop
     let moves = Dictionary(grouping: pairs.filter { live[$0.live].space != want[$0.saved].space }) { want[$0.saved].space }
@@ -623,10 +715,12 @@ func restoreDesktopWindows(_ saved: Layout) {
         let f = w.window.frame
         let target = CGRect(x: area.minX + f.minX * area.width, y: area.minY + f.minY * area.height,
                             width: f.width * area.width, height: f.height * area.height).integral
+        // Read again (the move may have changed it); mid Space switch macOS reports it slid aside,
+        // and then it is set anyway, to the same place.
         let now = CGWindowListCopyWindowInfo([.optionIncludingWindow], l.id).flatMap { ($0 as? [[String: Any]])?.first?[kCGWindowBounds as String] as? [String: Double] }
             .map { CGRect(x: $0["X"] ?? 0, y: $0["Y"] ?? 0, width: $0["Width"] ?? 0, height: $0["Height"] ?? 0) } ?? l.bounds
         guard abs(now.minX - target.minX) > 2 || abs(now.minY - target.minY) > 2 || abs(now.width - target.width) > 2 || abs(now.height - target.height) > 2,
-              let ax = axWindow(pid: l.pid, id: l.id) else { continue }
+              let ax = element(l) else { continue }
         var origin = target.origin, size = target.size
         // Position, size, then position again: a window grown at its old place may be pushed
         // back inside the screen, and a window moved first may not fit its size yet.
@@ -640,7 +734,7 @@ func restoreDesktopWindows(_ saved: Layout) {
     let current = Set(displays.map(\.current))
     for p in pairs.reversed() where current.contains(want[p.saved].space) {
         let l = live[p.live]
-        if let ax = axWindows(pid: l.pid).first(where: { windowID($0) == l.id }) { AXUIElementPerformAction(ax, kAXRaiseAction as CFString) }
+        if let ax = element(l) { AXUIElementPerformAction(ax, kAXRaiseAction as CFString) }
     }
     print(String(format: "Okna na biurkach: %d dopasowane z %d, %d przeniesione, %d ustawione (%.2f s)",
                  pairs.count, want.count, moves.values.map(\.count).reduce(0, +), placed, Date().timeIntervalSince(t0)))
@@ -863,6 +957,15 @@ func selftest() {
     precondition(before.windows == nil && before.isDesktop)
     let half = Entry(bundleID: d, app: "Biurko", title: "", windows: [SavedWindow(bundleID: "F", app: "Finder", title: "a", window: 7, frame: CGRect(x: 0, y: 0, width: 0.5, height: 1))])
     precondition(try! JSONDecoder().decode(Entry.self, from: JSONEncoder().encode(half)) == half)
+    // desktops by their windows: each saved desktop takes the live one holding its windows,
+    // not the first one on the bar
+    func dk(_ id: Int, _ w: Set<CGWindowID>) -> LiveSpace { LiveSpace(id: id, bundle: d, windows: w) }
+    func de(_ w: CGWindowID) -> Entry { Entry(bundleID: d, app: "Biurko", title: "", windows: [SavedWindow(bundleID: "F", app: "F", title: "", window: w, frame: .zero)]) }
+    let dp = matchSpaces(current: ["L": [dk(1, [9]), sp(2, "A"), dk(3, [7]), dk(4, [])]], saved: ["L": [de(7), en("A"), de(9)]]).pick["L"]!
+    precondition(dp[0] == 3 && dp[2] == 1 && dp[1] == 2)
+    // a saved desktop whose windows are gone takes the last free desktop: the extra one stays
+    // first, so a second restore moves nothing
+    precondition(tl(["L": [dk(1, []), sp(2, "A"), dk(3, [])]], ["L": [en("A"), de(55)]]) == ["L": [1, 2, 3]])
     // saved desktop k → live desktop: extras (not in the save) stand first; too few → the last
     let fs = en("A")
     precondition(desktopTargets(saved: [en(d), fs, en(d)], live: [1, 2]) == [1, 2])
@@ -969,6 +1072,7 @@ case "spmove": spmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "restore-windows": if let saved = loadAll()[profileKey()] { restoreDesktopWindows(saved) } else { print("Brak zapisu dla tych monitorów.") }
 case "winmove": winmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "spgo": spgoCommand(Array(CommandLine.arguments.dropFirst(2)))
+case "mcadd": mcaddCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "fstest":   // T43: full screen off and on again for one window, without visiting its Space
     let t0 = Date(), arg = CommandLine.arguments.dropFirst(2).first ?? "Fork"
     func shown() -> [Int] { liveDisplays().map(\.current) }

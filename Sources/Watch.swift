@@ -64,6 +64,13 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
         restoring = false; lastRestoreAt = Date()
     }
     if openApps, let saved = loadAll()[key] { opened = launchMissingApps(saved, only: only) }
+    // Desktops the save has and the bar lacks (macOS drops a display's first desktop when it
+    // goes away): added first, so the Spaces and windows have their places (macOS 26+ setting).
+    if desktopWindowsSupported, UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true,
+       let saved = loadAll()[key], case let missing = missingDesktops(saved), !missing.isEmpty {
+        log("Brakuje biurek: \(missing.values.reduce(0, +)), dodaję")
+        addDesktops(missing)
+    }
     // Method from the app's settings: "bridge" (default, P9: SkyLight WMBridge), "drag"
     // (Mission Control, Karabiner's virtual mouse) or "fullscreen" (P8, no Karabiner).
     switch UserDefaults.standard.string(forKey: "restoreMethod") ?? "bridge" {

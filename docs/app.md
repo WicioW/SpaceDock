@@ -7,7 +7,11 @@ Ustalenia techniczne i testy: [experiments.md](experiments.md).
 ## Decyzje (2026-11-16)
 
 1. **Apka z oknem + ikonka w pasku menu.** Okno do przeglądania i edycji. Ikonka przy zegarze trzyma
-   program w tle (pilnuje zmian monitorów) także po zamknięciu okna. Bez ikony w Docku.
+   program w tle (pilnuje zmian monitorów) także po zamknięciu okna. Ikona w Docku i własne menu
+   u góry tylko przy otwartym oknie i tylko na biurku, na którym ono stoi (`RootView`, zmiana
+   biurka): zwykła apka nie otwiera menu ikonki nad apką na pełnym ekranie (2026-12-01). Menu
+   ikonki kończy się jak w małych apkach z paska: „Wesprzyj na Ko-fi…” z koralową filiżanką
+   (`MenuContent.kofiCup`, obrazek nie-szablon), szara wersja apki, „Zakończ”.
 2. **Okno:**
    - po lewej lista zestawów monitorów („Sam laptop”, „Laptop + Dell”…), aktualny zaznaczony,
      z możliwością zmiany nazwy;
@@ -283,9 +287,10 @@ Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wy�
 
 W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i
 rozwijana lista (`openDesktops`), gdy okien jest więcej niż 4 albo któreś odbiega od zapisu
-(`PanelTile.hasWindowList`); w liście stan słowami pod nazwą okna: „Na biurku 1 · DELL U2723QE”
-(gdzie stoi teraz), „Z biurka 1 · Laptop” (gość: gdzie jest zapisany; monitor tylko, gdy inny niż
-kafelka), „Przesunięte”, „Brak okna”, „Nie zapisane”. Przesunięte okno stoi w miniaturze tam, gdzie
+(`PanelTile.hasWindowList`); w liście stan słowami pod nazwą okna: „Na biurku 1”
+(gdzie stoi teraz), „Z biurka 1” (gość: gdzie jest zapisany), pod spodem monitor w osobnej linii,
+tylko gdy inny niż kafelka (długa nazwa ucięta w środku, numer biurka zostaje cały w każdym
+języku; po hiszpańsku jeden wiersz z monitorem się ucinał), „Przesunięte”, „Brak okna”, „Nie zapisane”. Przesunięte okno stoi w miniaturze tam, gdzie
 jest teraz (`WindowTile.now`), a miejsce z zapisu to przerywana ramka nad oknami (oba wyglądy). W neonie (projekt WH, 2026-11-30) plakietka biurka
 zamiast „BIURKO” ma nazwy apek od przodu (ta sama apka zliczona „FINDER ×3”, ile całych nazw się
 zmieści, reszta „+N”, `PanelNames`), w kolorze najgorszego stanu okien (zielony zgodne, żółty

@@ -849,10 +849,23 @@ struct MenuContent: View {
         Button("Pokaż log") { NSWorkspace.shared.open(logFile) }
         CheckForUpdatesButton()
         Button("Ustawienia…") { showSettings(model, openWindow: openWindow, openSettings: openSettings) }
-        Button("Wesprzyj na Ko-fi…") { NSWorkspace.shared.open(supportURL) }
         Divider()
+        Button { NSWorkspace.shared.open(supportURL) } label: {
+            Image(nsImage: Self.kofiCup)
+            Text("Wesprzyj na Ko-fi…")
+        }
+        Text(verbatim: "SpaceDock " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))   // greyed, like the status lines
         Button("Zakończ") { NSApp.terminate(nil) }
     }
+
+    /// Ko-fi's coral cup. Not a template image, so the menu keeps its color instead of drawing it
+    /// in the text color.
+    static let kofiCup: NSImage = {
+        let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Ko-fi")?
+            .withSymbolConfiguration(.init(paletteColors: [NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1)])) ?? NSImage()
+        cup.isTemplate = false
+        return cup
+    }()
 }
 
 /// Settings in the look that is on: the settings window, or in the neon look its own window
@@ -888,6 +901,14 @@ struct RootView: View {
             NSApp.activate(ignoringOtherApps: true)
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        // Regular only on the desktop the window is on: a regular app's menu bar icon does not
+        // open its menu over another app in full screen, so elsewhere it is the icon only again.
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
+            DispatchQueue.main.async {   // after the window's Space flag has caught up
+                let here = NSApp.windows.contains { $0.isVisible && $0.isOnActiveSpace && $0.canBecomeMain && !($0 is NSPanel) }
+                NSApp.setActivationPolicy(here ? .regular : .accessory)
+            }
+        }
     }
 }
 
@@ -1576,13 +1597,11 @@ struct WindowList: View {
     @EnvironmentObject var model: Model
     let windows: [WindowTile]
 
-    /// What differs, in words: "Na biurku 1 · DELL U2723QE", "Z biurka 1", "Przesunięte".
+    /// What differs, in words: "Na biurku 1", "Z biurka 1", "Przesunięte" (the monitor: `screen`).
     private func word(_ t: WindowTile) -> String? {
         let desk = { (prefix: String) -> String in
             guard let o = t.other else { return prefix }
-            let ds = model.displays(model.current)
-            let screen = o.monitor.flatMap { ds.indices.contains($0 - 1) ? "\u{00A0}· " + model.name(ds[$0 - 1]) : nil } ?? ""   // a wrap after the dot, not before it
-            return prefix + "\u{00A0}\(o.desk)" + screen
+            return prefix + "\u{00A0}\(o.desk)"   // the number never alone on the next line
         }
         return switch t.state {
         case .ok: nil
@@ -1592,6 +1611,14 @@ struct WindowList: View {
         case .missing: String(localized: "Brak okna")
         case .unsaved: String(localized: "Nie zapisane")
         }
+    }
+
+    /// The other desktop's monitor when it is not this one, on a line of its own: a long name is
+    /// cut in the middle, so the desktop number above stays whole in every language.
+    private func screen(_ t: WindowTile) -> String? {
+        guard let n = t.other?.monitor else { return nil }
+        let ds = model.displays(model.current)
+        return ds.indices.contains(n - 1) ? model.name(ds[n - 1]) : nil
     }
 
     var body: some View {
@@ -1604,6 +1631,9 @@ struct WindowList: View {
                         if let w = word(t) {
                             Text(verbatim: w).font(.caption2.weight(.semibold)).foregroundStyle(SpaceTile.windowColor(t.state))
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let m = screen(t) {
+                            Text(verbatim: m).font(.caption2).foregroundStyle(SpaceTile.windowColor(t.state)).lineLimit(1).truncationMode(.middle)
                         }
                     }
                     Spacer(minLength: 0)

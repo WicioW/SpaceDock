@@ -185,7 +185,23 @@ enum SpaceState { case ok, moved, unsaved, missing, noFullScreen }
 /// than 5 % of the screen off its saved place or size, not there (app closed or window gone),
 /// or open there but not in the save, or a guest: a saved window of another desktop standing
 /// here (shown on both desktops, counted once, on its own).
-enum WindowState { case ok, elsewhere, moved, missing, unsaved, guest }
+enum WindowState {
+    case ok, elsewhere, moved, missing, unsaved, guest
+
+    /// Worst first: what a desktop's plaque and count show (design WH, 2026-11-30).
+    static let worstFirst: [WindowState] = [.missing, .elsewhere, .moved, .guest, .unsaved, .ok]
+    /// The neon look's mark for the state (none when it is fine).
+    var sign: String {
+        switch self {
+        case .ok: ""
+        case .moved: J("移")
+        case .elsewhere: J("他")
+        case .unsaved: J("新")
+        case .guest: J("客")
+        case .missing: J("欠")
+        }
+    }
+}
 
 struct WindowTile {
     let window: SavedWindow   // saved one, or for an unsaved window its place now
@@ -205,6 +221,15 @@ struct PanelTile {
 
     var isError: Bool { state == .missing || state == .noFullScreen }
     var app: String { (entry.isDesktop ? String(localized: "Biurko") : entry.app).uppercased() }
+    /// A desktop's worst window state (nil: no windows).
+    var windowsWorst: WindowState? { WindowState.worstFirst.first { s in windows.contains { $0.state == s } } }
+    /// A desktop's apps for its plaque, front to back, one app counted once with its windows:
+    /// ["FINDER ×3", "FOOBAR2000"].
+    var windowApps: [String] {
+        var order: [String] = [], count: [String: Int] = [:]
+        for w in windows { let a = w.window.app.uppercased(); if count[a] == nil { order.append(a) }; count[a, default: 0] += 1 }
+        return order.map { count[$0]! > 1 ? "\($0) ×\(count[$0]!)" : $0 }
+    }
     var word: String {
         switch state {
         case .ok: U("Zgodny")
@@ -447,6 +472,8 @@ final class PanelState: ObservableObject {
     /// `-panelShotHover n` sets it for `panel-shot`, where there is no pointer.
     @Published var hover: Int? = UserDefaults.standard.object(forKey: "panelShotHover") == nil ? nil : UserDefaults.standard.integer(forKey: "panelShotHover")
     private var fieldHover: Int?   // what the connection field pointed at last
+    /// The tile under the pointer itself (not through the field): a desktop's window plan shows for it.
+    @Published var tileHover: Int? = UserDefaults.standard.object(forKey: "panelShotHover") == nil ? nil : UserDefaults.standard.integer(forKey: "panelShotHover")
     @Published var armed = false                         // save cover lifted
     @Published var boot = 0.0                            // seconds since the window opened, in steps
     @Published var logTail: [String] = []
@@ -1037,21 +1064,34 @@ struct PanelHex: Shape {
 }
 
 /// The set's layout count on its hexagon: the first `count` edges (from the top one, clockwise)
-/// thickened inwards to about 4 pt; 6 or more = the whole outline.
+/// filled inwards to about 4 pt, the other edges the same band left empty (its inner line
+/// only), like slots to fill; 6 or more = the whole outline filled.
 struct PanelHexEdges: View {
     let count: Int
     let color: Color
 
     var body: some View {
         Canvas { c, size in
-            guard count > 0 else { return }
             let hex = PanelHex().path(in: CGRect(origin: .zero, size: size))
             let w = size.width, h = size.height
             let corners = [CGPoint(x: w * 0.25, y: 0), CGPoint(x: w * 0.75, y: 0), CGPoint(x: w, y: h / 2),
                            CGPoint(x: w * 0.75, y: h), CGPoint(x: w * 0.25, y: h), CGPoint(x: 0, y: h / 2)]
-            var edges = Path()
-            for i in 0..<min(count, 6) { edges.move(to: corners[i]); edges.addLine(to: corners[(i + 1) % 6]) }
+            let filled = min(max(count, 0), 6)
             c.clip(to: hex)   // an 8 pt line on the edge, cut by the hexagon: 4 pt inside show
+            if filled < 6 {
+                // Empty edges, one path (they follow each other): the band drawn, then all but its
+                // inner 1 pt cleared, so what is under the hexagon shows through.
+                var empty = Path()
+                empty.move(to: corners[filled])
+                for i in filled..<6 { empty.addLine(to: corners[(i + 1) % 6]) }
+                if filled == 0 { empty.closeSubpath() }
+                c.stroke(empty, with: .color(color), style: StrokeStyle(lineWidth: 8, lineCap: .butt, lineJoin: .miter))
+                c.blendMode = .clear
+                c.stroke(empty, with: .color(.black), style: StrokeStyle(lineWidth: 6, lineCap: .butt, lineJoin: .miter))
+                c.blendMode = .normal
+            }
+            var edges = Path()
+            for i in 0..<filled { edges.move(to: corners[i]); edges.addLine(to: corners[(i + 1) % 6]) }
             c.stroke(edges, with: .color(color), style: StrokeStyle(lineWidth: 8, lineCap: .square))
         }
         .allowsHitTesting(false)
@@ -1229,11 +1269,7 @@ struct PanelZone: View {
                         // Tiles take what they need, the connection field keeps at least 66 pt.
                         let perRow = max(1, Int((geo.size.width + 8) / 132))
                         let rows = (m.tiles.count + perRow - 1) / perRow
-                        // A desktop's window map makes its row taller, an open window list more still.
-                        let row = m.tiles.contains { !$0.windows.isEmpty } ? 112 : 48
-                        let list = m.tiles.filter { $0.windows.count > 4 && model.openDesktops.contains("\(m.uuid)#\($0.index)") }
-                            .map { $0.windows.count * 13 + 4 }.max() ?? 0
-                        let wanted = CGFloat(20 + rows * row - 8 + list)
+                        let wanted = CGFloat(20 + rows * 48 - 8)
                         VStack(spacing: 6) {
                             ScrollView(.vertical) {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
@@ -1249,6 +1285,7 @@ struct PanelZone: View {
                                     Rectangle().stroke(th.s, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(height: 1)
                                 }
                         }
+                        .overlayPreferenceValue(PanelTileBounds.self) { anchors in windowPlan(m, anchors) }
                     }
                 }
             } else {
@@ -1257,6 +1294,22 @@ struct PanelZone: View {
         }
         .padding(.top, 6)
         .overlay(alignment: .top) { th.s.frame(height: 1) }
+    }
+
+    /// A desktop's window plan (design WH): over the grid, under the desktop under the pointer or
+    /// picked with the arrows, 6 pt off it; above it or right-aligned where it would not fit.
+    @ViewBuilder private func windowPlan(_ m: PanelMonitor, _ anchors: [Int: Anchor<CGRect>]) -> some View {
+        let keyed = model.kbMonitor == m.uuid ? model.kbTile.flatMap { m.tiles.indices.contains($0) ? m.tiles[$0] : nil } : nil
+        let t = m.tiles.first { $0.index == state.tileHover } ?? keyed
+        if let t, t.entry.isDesktop, !t.windows.isEmpty, let anchor = anchors[t.index] {
+            GeometryReader { g in
+                let r = g[anchor], size = PanelWindowPlan.size(t)
+                let x = r.minX + size.width <= g.size.width ? r.minX : max(0, r.maxX - size.width)
+                let y = r.maxY + 6 + size.height <= g.size.height ? r.maxY + 6 : max(0, r.minY - 6 - size.height)
+                PanelWindowPlan(th: th, tile: t).offset(x: x, y: y)
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     /// Same actions as the normal look: click marks the tile, double click shows its Space,
@@ -1268,7 +1321,11 @@ struct PanelZone: View {
                              picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace),
                              open: openable ? { model.restoreNow(openApps: true, only: t.entry.bundleID) } : nil,
                              openEnabled: !model.busy && model.trusted, display: data.monitors[picked].uuid)
-            .onHover { state.point(t.index, $0) }
+            .anchorPreference(key: PanelTileBounds.self, value: .bounds) { [t.index: $0] }
+            .onHover { inside in
+                state.point(t.index, inside)
+                if inside { state.tileHover = t.index } else if state.tileHover == t.index { state.tileHover = nil }
+            }
             .onTapGesture(count: 2) { if let id = t.space { DispatchQueue.global().async { _ = goTo(id) } } }
             .simultaneousGesture(TapGesture().onEnded { model.kbTile = nil; model.kbNote = nil; if let id = t.space { model.pickedSpace = id } })
             .help(t.space == nil ? "" : String(localized: "Kliknij dwa razy, żeby przejść do tej przestrzeni"))
@@ -1334,51 +1391,15 @@ struct PanelTileView: View {
     var openEnabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @EnvironmentObject var model: Model
-    var display = ""   // for the desktop's window list toggle
+    var display = ""
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            bars
-            if tile.entry.isDesktop, !tile.windows.isEmpty { windowMap }
-        }
-    }
+    var body: some View { bars }
 
-    /// A desktop's windows as on its screen (TODO.md, Q8) in the look's colors, the count, and
-    /// with more than four the list toggle and the list.
-    @ViewBuilder private var windowMap: some View {
-        let key = "\(display)#\(tile.index)", open = model.openDesktops.contains(key)
-        VStack(alignment: .leading, spacing: 3) {
-            WindowMap(windows: tile.windows, color: { Self.windowColor($0, th) }, fill: .black)
-                .frame(width: 64, height: 40)
-                .padding(2)
-                .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1))
-            HStack(spacing: 6) {
-                let diffs = tile.windows.filter(\.differs).count
-                let missing = tile.windows.contains { $0.state == .missing }
-                Text(verbatim: U("Okna") + " \(tile.windows.count)").foregroundStyle(missing ? th.e : diffs > 0 ? th.w : th.t)
-                if tile.windows.count > 4 {
-                    Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
-                        Text(verbatim: open ? "▴" : "▾").foregroundStyle(th.k).frame(width: 14)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(open ? "Zwiń listę okien" : "Pokaż wszystkie okna")
-                }
-            }
-            .font(PanelFont.mono(10, .medium)).lineLimit(1).fixedSize()
-        }
-        .padding(.leading, 30)
-        if open, tile.windows.count > 4 {
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(Array(tile.windows.enumerated()), id: \.offset) { _, t in
-                    Text(verbatim: (t.window.title.isEmpty ? t.window.app : t.window.title).uppercased())
-                        .foregroundStyle(Self.windowColor(t.state, th) == th.s ? th.t : Self.windowColor(t.state, th))
-                }
-            }
-            .font(PanelFont.mono(10)).lineLimit(1)
-            .padding(.leading, 30)
-        }
-    }
+    /// A desktop with windows: its plaque in the color of its worst window (design WH);
+    /// an empty desktop: "PUSTE", dimmed (with desktop windows on).
+    private var worst: WindowState? { tile.entry.isDesktop && tile.state == .ok ? tile.windowsWorst : nil }
+    private var empty: Bool { tile.entry.isDesktop && tile.state == .ok && tile.windows.isEmpty && desktopWindowsSupported }
+    private var plaque: Color { worst.map { $0 == .missing ? th.e : $0 == .ok ? th.k : th.w } ?? th.k }
 
     static func windowColor(_ s: WindowState, _ th: PanelTheme) -> Color {
         switch s {
@@ -1392,15 +1413,29 @@ struct PanelTileView: View {
         HStack(alignment: .top, spacing: 6) {
             Text(verbatim: tile.num).font(PanelFont.display(14)).lineLimit(1).minimumScaleFactor(0.6).frame(width: 24, height: 22, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
-                PanelSlide(text: tile.app, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5, on: lit)
-                    .foregroundStyle(tile.state == .moved ? th.w : tile.state == .unsaved ? .black : tile.isError ? th.e : tile.entry.isDesktop ? th.k : .black)
+                Group {
+                    if worst != nil {
+                        PanelNames(names: tile.windowApps, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5)
+                    } else {
+                        PanelSlide(text: empty ? U("Puste") : tile.app, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5, on: lit)
+                    }
+                }
+                    .foregroundStyle(tile.state == .moved ? th.w : tile.state == .unsaved ? .black : tile.isError ? th.e : tile.entry.isDesktop ? plaque : .black)
+                    .opacity(empty ? 0.6 : 1)
                     .padding(.leading, 8).padding(.trailing, open == nil ? 8 : 30)   // the name ends 6 pt before the open segment
                     .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
                     .background(bar)
                     .overlay(alignment: .trailing) { if let open { openSegment(open) } }
                     .overlay(Rectangle().stroke(tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
-                PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), on: lit)
-                    .foregroundStyle(tile.color(th)).padding(.leading, 8).frame(height: 15)
+                HStack(spacing: 6) {
+                    PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), on: lit)
+                        .foregroundStyle(tile.color(th))
+                    if let worst {   // window count and the worst state's mark
+                        Text(verbatim: "\(tile.windows.count)" + (worst == .ok ? "" : " " + worst.sign))
+                            .font(PanelFont.mono(11, .medium)).foregroundStyle(worst == .ok ? th.t : plaque).fixedSize()
+                    }
+                }
+                .padding(.leading, 8).frame(height: 15)
             }
             .transformEffect(CGAffineTransform(a: 1, b: -PanelHatch.tilt, c: 0, d: 1, tx: 0, ty: 0))   // bar tilted 5°
             .background(alignment: .top) {
@@ -1446,8 +1481,142 @@ struct PanelTileView: View {
         case .missing, .noFullScreen:
             Rectangle().strokeBorder(th.e, lineWidth: tile.state == .missing ? 1.5 : 2)   // the stripes: PanelHatch, behind
         case .ok:
-            if tile.entry.isDesktop { Rectangle().strokeBorder(th.k, lineWidth: 2) } else { PanelScanned(color: th.k) }
+            if empty { Rectangle().strokeBorder(th.k.opacity(0.6), lineWidth: 1) }
+            else if tile.entry.isDesktop { Rectangle().strokeBorder(plaque, lineWidth: 2) } else { PanelScanned(color: th.k) }
         }
+    }
+}
+
+/// Where each tile of the grid is, for the window plan drawn over the grid.
+struct PanelTileBounds: PreferenceKey {
+    static let defaultValue: [Int: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+/// A desktop's apps on its plaque (design WH): as many whole names as fit, the rest "+N";
+/// when not even the first fits, it is cut with "…" and "+N" stays.
+struct PanelNames: View {
+    let names: [String]
+    let font: Font
+    let measure: NSFont
+    var tracking: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = { (t: String) in NSAttributedString(string: t, attributes: [.font: measure, .kern: tracking]).size().width }
+            let rest = { (k: Int) in names.count > k ? " +\(names.count - k)" : "" }
+            let k = (1...max(1, names.count)).reversed().first { width(names.prefix($0).joined(separator: ", ") + rest($0)) <= geo.size.width }
+            HStack(spacing: 0) {
+                if let k {
+                    Text(verbatim: names.prefix(k).joined(separator: ", ") + rest(k))
+                } else {
+                    Text(verbatim: names.first ?? "").truncationMode(.tail)
+                    Text(verbatim: rest(1)).fixedSize()
+                }
+            }
+            .font(font).tracking(tracking).lineLimit(1)
+            .frame(maxHeight: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A desktop's windows over the grid (design WH, plan of version A): the screen with every
+/// window numbered from the front, the legend beside it (number, app, mark), its state by line.
+struct PanelWindowPlan: View {
+    let th: PanelTheme
+    let tile: PanelTile
+    static let width: CGFloat = 262
+    static func size(_ t: PanelTile) -> CGSize {
+        CGSize(width: width, height: 8 + 14 + 6 + max(60, CGFloat(min(t.windows.count, 9)) * 13) + 8)
+    }
+
+    var body: some View {
+        let worst = tile.windowsWorst ?? .ok
+        let diffs = tile.windows.filter { $0.state != .ok }.count
+        let color = worst == .missing ? th.e : worst == .ok ? th.k : th.w
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(verbatim: J("窓") + " " + U("Biurko") + " " + tile.num).foregroundStyle(th.t)
+                Spacer(minLength: 6)
+                Text(verbatim: U("Okna") + " \(tile.windows.count)" + (diffs > 0 ? " · " + U("\(diffs) różn.") : "")).foregroundStyle(color)
+            }
+            .font(PanelFont.mono(10, .bold)).lineLimit(1).frame(height: 14)
+            HStack(alignment: .top, spacing: 10) {
+                plan.frame(width: 96, height: 60)
+                legend
+            }
+        }
+        .padding(8)
+        .frame(width: Self.width, alignment: .topLeading)
+        .background(Color.black)
+        .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1.5))
+        .shadow(color: th.s.opacity(0.7), radius: 8)
+        .accessibilityHidden(true)   // the tile's label names the windows
+    }
+
+    private func color(_ s: WindowState) -> Color { s == .ok ? th.s : s == .missing ? th.e : th.w }
+
+    /// Each window's number in its middle, front first; a number that would cover one already
+    /// placed (windows of one size in one place) moves a line down, up or a step aside.
+    static func numberSpots(_ frames: [CGRect], in size: CGSize) -> [CGPoint] {
+        let clamp = { (p: CGPoint) in CGPoint(x: min(max(p.x, 6), size.width - 6), y: min(max(p.y, 7), size.height - 7)) }
+        let steps: [(CGFloat, CGFloat)] = [(0, 0), (0, 13), (0, -13), (12, 0), (-12, 0), (12, 13), (-12, 13), (12, -13), (-12, -13)]
+        var placed: [CGPoint] = []
+        for f in frames {
+            let mid = CGPoint(x: (max(0, f.minX) + min(1, f.width) / 2) * size.width, y: (max(0, f.minY) + min(1, f.height) / 2) * size.height)
+            let free = steps.lazy.map { clamp(CGPoint(x: mid.x + $0.0, y: mid.y + $0.1)) }
+                .first { p in !placed.contains { abs($0.x - p.x) < 11 && abs($0.y - p.y) < 12 } }
+            placed.append(free ?? clamp(mid))
+        }
+        return placed
+    }
+
+    private var plan: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(tile.windows.prefix(8).enumerated().reversed()), id: \.offset) { i, t in
+                    let f = t.window.frame
+                    let r = CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
+                                   width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * g.size.height))
+                    let dash: [CGFloat] = switch t.state { case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
+                    ZStack(alignment: .topLeading) {
+                        Rectangle().fill(t.state == .unsaved ? th.w.opacity(0.25) : .black)
+                        Rectangle().strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1, dash: dash))
+                    }
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+                }
+                // Numbers over all windows, in the middle of each: a window behind keeps its number in sight.
+                let spots = Self.numberSpots(tile.windows.prefix(8).map(\.window.frame), in: g.size)
+                ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { i, t in
+                    Text(verbatim: "\(i + 1)").font(PanelFont.mono(11, .bold)).foregroundStyle(color(t.state))
+                        .padding(.horizontal, 2).background(Color.black)
+                        .position(spots[i])
+                }
+            }
+        }
+        .clipped()
+        .overlay(Rectangle().strokeBorder(th.s.opacity(0.6), lineWidth: 1))
+    }
+
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { i, t in
+                HStack(spacing: 6) {
+                    Text(verbatim: "\(i + 1)").foregroundStyle(color(t.state)).frame(width: 10, alignment: .leading)
+                    Text(verbatim: t.window.app.uppercased()).foregroundStyle(th.t).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Text(verbatim: t.state.sign).foregroundStyle(color(t.state)).fixedSize()
+                }
+                .frame(height: 13)
+            }
+            if tile.windows.count > 8 {
+                Text(verbatim: "+\(tile.windows.count - 8)").foregroundStyle(th.t).frame(height: 13)
+            }
+        }
+        .font(PanelFont.mono(10, .medium)).lineLimit(1)
     }
 }
 

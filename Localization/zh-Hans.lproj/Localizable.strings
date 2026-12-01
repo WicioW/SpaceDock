@@ -229,3 +229,4 @@
 "Wymaga macOS 26 lub nowszego." = "需要 macOS 26 或更高版本。";
 "Okna z innych biurek: %lld" = "来自其他桌面的窗口：%lld";
 "Brak okien: %lld" = "缺少窗口：%lld";
+"Puste" = "空";

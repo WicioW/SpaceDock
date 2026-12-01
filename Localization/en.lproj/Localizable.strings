@@ -229,3 +229,4 @@
 "Wymaga macOS 26 lub nowszego." = "Requires macOS 26 or later.";
 "Okna z innych biurek: %lld" = "Windows from other desktops: %lld";
 "Brak okien: %lld" = "Missing windows: %lld";
+"Puste" = "Empty";

@@ -134,7 +134,7 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q1: przywracamy biurko, monitor **oraz pozycję i rozmiar** okna. Ułożone kafelkami i ustawione
   ręcznie to dla nas to samo (macOS nie wystawia „ułożone”); sprawdzić, czy po przywróceniu
   macOS traktuje je jak ułożone.
-- Q2: liczą się zwykłe okna zwykłych apek, widoczne, niezminimalizowane (zmiana 2026-11-30: okno z zapisu zminimalizowane teraz przywrócenie rozwija); bez apek z samego paska
+- Q2: liczą się zwykłe okna zwykłych apek, widoczne, niezminimalizowane (zmiana 2026-11-30: okno z zapisu zminimalizowane albo apka ukryta teraz przywrócenie rozwija/odkrywa, ręczne i automatyczne po zmianie monitorów); bez apek z samego paska
   menu, bez SpaceDock, bez okien na wszystkich biurkach.
 - Q3: dopasowanie jak dla pełnego ekranu: numer okna, potem apka + tytuł, potem apka.
 - Q4: okna spoza zapisu zostają, gdzie są („Zostaw / Schowaj” dalej tylko dla pełnego ekranu).

@@ -282,8 +282,15 @@ animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zos
 Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
 
 W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i przy
-więcej niż 4 rozwijana lista (`openDesktops`); w neonie to samo pod paskiem biurka. Stany okien
-(odczyt co 2 s bez Dostępności, `Model.liveWindows`): zgodne; na innym biurku / monitorze albo
+więcej niż 4 rozwijana lista (`openDesktops`). W neonie (projekt WH, 2026-11-30) plakietka biurka
+zamiast „BIURKO” ma nazwy apek od przodu (ta sama apka zliczona „FINDER ×3”, ile całych nazw się
+zmieści, reszta „+N”, `PanelNames`), w kolorze najgorszego stanu okien (zielony zgodne, żółty
+różnice, czerwony brak okna); pod nią „Biurko N” i liczba okien ze znakiem najgorszego stanu
+(移 przesunięte, 他 na innym biurku, 新 spoza zapisu, 客 z innego biurka, 欠 brak); puste biurko
+„PUSTE”, przygaszone. Najechanie albo wybór strzałkami pokazuje nad siatką plan ekranu z
+ponumerowanymi oknami i legendą (`PanelWindowPlan`, do 8 okien, położenie z `PanelTileBounds`,
+nad kafelkiem albo wyrównany do prawej, gdy się nie mieści). Stany okien
+(odczyt bez Dostępności, `Model.liveWindows`): zgodne; na innym biurku / monitorze albo
 ponad 5 % ekranu od zapisanej ramki (żółte, liczy się do „inny niż zapis”); brak (czerwone,
 przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Podwójny klik w kafelek biurka przechodzi tam od razu: biurko z oknami przez aktywację okna z
 przodu, puste przez małe przezroczyste okienko SpaceDock przeniesione na nie na czas pobytu

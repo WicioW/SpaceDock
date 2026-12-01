@@ -230,3 +230,9 @@
 "Okna z innych biurek: %lld" = "Windows from other desktops: %lld";
 "Brak okien: %lld" = "Missing windows: %lld";
 "Puste" = "Empty";
+
+/* Window states in words in the normal look's window list: "Na biurku 1 · DELL U2723QE". */
+"Na biurku" = "On desktop";
+"Z biurka" = "From desktop";
+"Przesunięte" = "Moved";
+"Brak okna" = "Window missing";

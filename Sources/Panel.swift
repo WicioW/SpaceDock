@@ -206,6 +206,12 @@ enum WindowState {
 struct WindowTile {
     let window: SavedWindow   // saved one, or for an unsaved window its place now
     var state: WindowState
+    /// A moved window's place now (its saved place is `window.frame`).
+    var now: CGRect? = nil
+    /// The other desktop: where an elsewhere window stands now, where a guest is saved. `desk`
+    /// is its place on that display's bar, `monitor` that display's number in the set (1 = left),
+    /// nil when it is the tile's own display.
+    var other: (desk: Int, monitor: Int?)? = nil
     /// Counts as "the layout differs": an unsaved window does not (new windows come and go).
     var differs: Bool { state == .elsewhere || state == .moved || state == .missing }
 }
@@ -220,6 +226,9 @@ struct PanelTile {
     var windows: [WindowTile] = []   // a desktop's ordinary windows, front to back
 
     var isError: Bool { state == .missing || state == .noFullScreen }
+    /// The normal look's window list under the tile: more windows than its map shows, or one
+    /// that is not as saved (its state in words there).
+    var hasWindowList: Bool { windows.count > 4 || windows.contains { $0.state != .ok } }
     var app: String { (entry.isDesktop ? String(localized: "Biurko") : entry.app).uppercased() }
     /// A desktop's worst window state (nil: no windows).
     var windowsWorst: WindowState? { WindowState.worstFirst.first { s in windows.contains { $0.state == s } } }
@@ -391,8 +400,17 @@ struct PanelData {
 
         // Every saved window of the layout, matched once over all displays.
         let all = layout.keys.sorted().flatMap { disp in (layout[disp] ?? []).filter(\.isDesktop).flatMap { $0.windows ?? [] }.map { (disp, $0) } }
+        // Each saved window's desktop: its display and place in the save (its tile's number).
+        let homes = layout.keys.sorted().flatMap { disp in
+            (layout[disp] ?? []).enumerated().filter(\.element.isDesktop).flatMap { k, e in (e.windows ?? []).map { _ in (disp, k + 1) } }
+        }
+        let monitors = model.displays(model.current)
+        func ref(_ disp: String, _ desk: Int) -> (desk: Int, monitor: Int?) {
+            (desk, disp == d ? nil : monitors.firstIndex(of: disp).map { $0 + 1 })
+        }
         let pairs = matchWindows(saved: all.map(\.1), live: live)
         let pairOf = Dictionary(pairs.map { ($0.saved, $0.live) }, uniquingKeysWith: { a, _ in a })
+        let savedOf = Dictionary(pairs.map { ($0.live, $0.saved) }, uniquingKeysWith: { a, _ in a })
         let taken = Set(pairs.map(\.live))
         var offset = all.firstIndex { $0.0 == d } ?? all.count
         func share(_ w: LiveWindow) -> CGRect? {
@@ -410,17 +428,21 @@ struct PanelData {
             var wins = saved.enumerated().map { i, w -> WindowTile in
                 guard let j = pairOf[offset + i] else { return WindowTile(window: w, state: .missing) }
                 let l = live[j]
-                if l.space != target { return WindowTile(window: w, state: .elsewhere) }
+                if l.space != target {
+                    let desk = model.liveSpaces[l.display]?.firstIndex { $0.id == l.space }
+                    return WindowTile(window: w, state: .elsewhere, other: desk.map { ref(l.display, $0 + 1) })
+                }
                 guard let now = share(l) else { return WindowTile(window: w, state: .ok) }
                 let off = [now.minX - w.frame.minX, now.minY - w.frame.minY, now.width - w.frame.width, now.height - w.frame.height].contains { abs($0) > 0.05 }
-                return WindowTile(window: w, state: off ? .moved : .ok)
+                return WindowTile(window: w, state: off ? .moved : .ok, now: off ? now : nil)
             }
             if let target {
                 // Standing here now: windows not in the save, and saved windows of another desktop.
                 let mine = Set((0..<saved.count).compactMap { pairOf[offset + $0] })
                 wins += live.indices.filter { !mine.contains($0) && live[$0].space == target }.compactMap { j in
                     share(live[j]).map { WindowTile(window: SavedWindow(bundleID: live[j].bundleID, app: live[j].app, title: "", window: live[j].id, frame: $0),
-                                                    state: taken.contains(j) ? .guest : .unsaved) }
+                                                    state: taken.contains(j) ? .guest : .unsaved,
+                                                    other: savedOf[j].map { ref(homes[$0].0, homes[$0].1) }) }
                 }
             }
             ts[desks[k]].windows = wins
@@ -1318,7 +1340,7 @@ struct PanelZone: View {
         let openable = data.connected && !t.entry.isDesktop && (t.state == .missing || t.state == .noFullScreen)
         let keyed = model.kbMonitor == data.monitors[picked].uuid && model.kbTile.map { data.monitors[picked].tiles.indices.contains($0) && data.monitors[picked].tiles[$0].index == t.index } == true
         return PanelTileView(th: th, tile: t, lit: state.hover == t.index,
-                             picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace),
+                             picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace), keyed: keyed,
                              open: openable ? { model.restoreNow(openApps: true, only: t.entry.bundleID) } : nil,
                              openEnabled: !model.busy && model.trusted, display: data.monitors[picked].uuid)
             .anchorPreference(key: PanelTileBounds.self, value: .bounds) { [t.index: $0] }
@@ -1387,6 +1409,7 @@ struct PanelTileView: View {
     let tile: PanelTile
     var lit = false   // pointer over this Space: a ring around the bar, nothing else changes
     var picked = false   // clicked once (double click goes there): the same ring, kept
+    var keyed = false    // picked with the arrows: the ring white (design WH 3)
     var open: (() -> Void)? = nil   // a missing app: the end of the bar is a button that opens it
     var openEnabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1426,7 +1449,7 @@ struct PanelTileView: View {
                     .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
                     .background(bar)
                     .overlay(alignment: .trailing) { if let open { openSegment(open) } }
-                    .overlay(Rectangle().stroke(tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
+                    .overlay(Rectangle().stroke(keyed ? Color.white : tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
                 HStack(spacing: 6) {
                     PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), on: lit)
                         .foregroundStyle(tile.color(th))
@@ -1558,6 +1581,14 @@ struct PanelWindowPlan: View {
 
     private func color(_ s: WindowState) -> Color { s == .ok ? th.s : s == .missing ? th.e : th.w }
 
+    /// The other desktop after the mark (design WH): "→01" where an elsewhere window stands now,
+    /// "←01" where a guest is saved; "→02·01" on monitor 02.
+    static func ref(_ t: WindowTile) -> String {
+        guard let o = t.other else { return "" }
+        let place = (o.monitor.map { String(format: "%02d·", $0) } ?? "") + String(format: "%02d", o.desk)
+        return (t.state == .guest ? "←" : "→") + place
+    }
+
     /// Each window's number in its middle, front first; a number that would cover one already
     /// placed (windows of one size in one place) moves a line down, up or a step aside.
     static func numberSpots(_ frames: [CGRect], in size: CGSize) -> [CGPoint] {
@@ -1576,10 +1607,10 @@ struct PanelWindowPlan: View {
     private var plan: some View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
+                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
+                                                   width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * g.size.height)) }
                 ForEach(Array(tile.windows.prefix(8).enumerated().reversed()), id: \.offset) { i, t in
-                    let f = t.window.frame
-                    let r = CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
-                                   width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * g.size.height))
+                    let r = rect(t.now ?? t.window.frame)
                     let dash: [CGFloat] = switch t.state { case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
                     ZStack(alignment: .topLeading) {
                         Rectangle().fill(t.state == .unsaved ? th.w.opacity(0.25) : .black)
@@ -1588,8 +1619,16 @@ struct PanelWindowPlan: View {
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }
+                // A moved window's saved place (design WH 2): a thin dashed outline over the windows.
+                ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { _, t in
+                    if t.now != nil {
+                        let r = rect(t.window.frame)
+                        Rectangle().strokeBorder(color(t.state).opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                            .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                    }
+                }
                 // Numbers over all windows, in the middle of each: a window behind keeps its number in sight.
-                let spots = Self.numberSpots(tile.windows.prefix(8).map(\.window.frame), in: g.size)
+                let spots = Self.numberSpots(tile.windows.prefix(8).map { $0.now ?? $0.window.frame }, in: g.size)
                 ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { i, t in
                     Text(verbatim: "\(i + 1)").font(PanelFont.mono(11, .bold)).foregroundStyle(color(t.state))
                         .padding(.horizontal, 2).background(Color.black)
@@ -1608,7 +1647,7 @@ struct PanelWindowPlan: View {
                     Text(verbatim: "\(i + 1)").foregroundStyle(color(t.state)).frame(width: 10, alignment: .leading)
                     Text(verbatim: t.window.app.uppercased()).foregroundStyle(th.t).truncationMode(.tail)
                     Spacer(minLength: 4)
-                    Text(verbatim: t.state.sign).foregroundStyle(color(t.state)).fixedSize()
+                    Text(verbatim: t.state.sign + Self.ref(t)).foregroundStyle(color(t.state)).fixedSize()
                 }
                 .frame(height: 13)
             }
@@ -2868,7 +2907,7 @@ func panelShot(_ args: [String]) {
     if ls.indices.contains(n - 1) { model.viewedID = ls[n - 1].id }
     if UserDefaults.standard.bool(forKey: "shotRowMenu"), ls.indices.contains(n - 1) { model.rowMenu = ls[n - 1].id }   // its ⋯ open
     shotKeys(model)
-    if let k = UserDefaults.standard.string(forKey: "shotOpenDesktop") { model.openDesktops = [k] }   // "display#tile": its window list open
+    if let k = UserDefaults.standard.string(forKey: "shotOpenDesktop") { model.openDesktops = Set(k.split(separator: ",").map(String.init)) }   // "display#tile": its window list open
     if UserDefaults.standard.string(forKey: "shotDemo") == nil { model.expanded = Set(model.profiles) }
     let size = NSSize(width: number(1) ?? 1100, height: number(2) ?? 700)
     let window = NSWindow(contentRect: NSRect(origin: UserDefaults.standard.bool(forKey: "shotOnScreen") ? CGPoint(x: 60, y: 60) : CGPoint(x: -20000, y: -20000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)

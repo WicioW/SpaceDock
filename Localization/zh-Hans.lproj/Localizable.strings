@@ -230,3 +230,9 @@
 "Okna z innych biurek: %lld" = "来自其他桌面的窗口：%lld";
 "Brak okien: %lld" = "缺少窗口：%lld";
 "Puste" = "空";
+
+/* Window states in words in the normal look's window list: "Na biurku 1 · DELL U2723QE". */
+"Na biurku" = "在桌面";
+"Z biurka" = "来自桌面";
+"Przesunięte" = "已移动";
+"Brak okna" = "窗口缺失";

@@ -150,7 +150,9 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 - Q11: „układ inny niż zapis” tylko gdy okno jest na złym biurku / monitorze albo odbiega o
   więcej niż ~5% ekranu; drobne przesunięcia przywracamy bez ostrzeżenia.
 - Q12: kolory w miniaturze jak na kafelkach: czerwony brak okna, żółty inne biurko / miejsce,
-  niebieski spoza zapisu.
+  niebieski spoza zapisu. 2026-12-01: w obu wyglądach numer drugiego biurka (gdzie okno stoi /
+  skąd gość) i przerywana ramka miejsca z zapisu przy przesuniętym oknie; w zwykłym lista okien
+  także przy różnicach, ze stanem słowami; w neonie biała obwódka wyboru strzałkami.
 
 **Stan (2026-11-30):** ✅ 1–5, ustawienie i opis (docs/app.md); 3: brakujące biurka dodaje Mission Control („+” przez Dostępność, ~0,6 s, `addDesktops`); test na prawdziwym odłączeniu monitora do zrobienia.
 

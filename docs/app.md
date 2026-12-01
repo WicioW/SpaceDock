@@ -281,19 +281,28 @@ zmienia się dopiero, gdy dwa kolejne odczyty się zgadzają (zmianę widać po 
 animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają.
 Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
 
-W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i przy
-więcej niż 4 rozwijana lista (`openDesktops`). W neonie (projekt WH, 2026-11-30) plakietka biurka
+W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i
+rozwijana lista (`openDesktops`), gdy okien jest więcej niż 4 albo któreś odbiega od zapisu
+(`PanelTile.hasWindowList`); w liście stan słowami pod nazwą okna: „Na biurku 1 · DELL U2723QE”
+(gdzie stoi teraz), „Z biurka 1 · Laptop” (gość: gdzie jest zapisany; monitor tylko, gdy inny niż
+kafelka), „Przesunięte”, „Brak okna”, „Nie zapisane”. Przesunięte okno stoi w miniaturze tam, gdzie
+jest teraz (`WindowTile.now`), a miejsce z zapisu to przerywana ramka nad oknami (oba wyglądy). W neonie (projekt WH, 2026-11-30) plakietka biurka
 zamiast „BIURKO” ma nazwy apek od przodu (ta sama apka zliczona „FINDER ×3”, ile całych nazw się
 zmieści, reszta „+N”, `PanelNames`), w kolorze najgorszego stanu okien (zielony zgodne, żółty
 różnice, czerwony brak okna); pod nią „Biurko N” i liczba okien ze znakiem najgorszego stanu
 (移 przesunięte, 他 na innym biurku, 新 spoza zapisu, 客 z innego biurka, 欠 brak); puste biurko
 „PUSTE”, przygaszone. Najechanie albo wybór strzałkami pokazuje nad siatką plan ekranu z
 ponumerowanymi oknami i legendą (`PanelWindowPlan`, do 8 okien, położenie z `PanelTileBounds`,
-nad kafelkiem albo wyrównany do prawej, gdy się nie mieści). Stany okien
+nad kafelkiem albo wyrównany do prawej, gdy się nie mieści); przy znaku drugie biurko
+(`WindowTile.other`): „他→01” gdzie okno stoi teraz, „客←01” skąd jest gość, „→02·01” na monitorze
+02. Kafelek wybrany strzałkami ma białą obwódkę (klik i mysz: kolor stanu). Stany okien
 (odczyt bez Dostępności, `Model.liveWindows`): zgodne; na innym biurku / monitorze albo
 ponad 5 % ekranu od zapisanej ramki (żółte, liczy się do „inny niż zapis”); brak (czerwone,
 przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Podwójny klik w kafelek biurka przechodzi tam od razu: biurko z oknami przez aktywację okna z
 przodu, puste przez małe przezroczyste okienko SpaceDock przeniesione na nie na czas pobytu
 (`jumpThroughHelperWindow`, P11); Ctrl+strzałka tylko w razie niepowodzenia. Testy:
 `spaces-layout list` (okna pod biurkami), `winmove`, `restore-windows`, `spgo`; render `panel-shot …
--shotOpenDesktop "<monitor>#<kafelek>"`, okna demo w `tools/readme/demo-sets.json` („Work”).
+-shotOpenDesktop "<monitor>#<kafelek>,…"`, okna demo w `tools/readme/demo-sets.json` („Work”);
+okna w innych stanach: pole `windows` w pliku `-shotDemo` (`[{"window": 2202, "frame":
+[[x, y], [w, h]]}, {"window": 2204, "gone": true}, {"window": 2205, "display": "<uuid>", "desk": 1}]`,
+nowe okno też z `app` i `bundleID`).

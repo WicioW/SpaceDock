@@ -230,3 +230,9 @@
 "Okna z innych biurek: %lld" = "Ventanas de otros escritorios: %lld";
 "Brak okien: %lld" = "Faltan ventanas: %lld";
 "Puste" = "Vacío";
+
+/* Window states in words in the normal look's window list: "Na biurku 1 · DELL U2723QE". */
+"Na biurku" = "En el escritorio";
+"Z biurka" = "Del escritorio";
+"Przesunięte" = "Movida";
+"Brak okna" = "Falta la ventana";

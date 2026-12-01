@@ -278,25 +278,44 @@ final class Model: ObservableObject {
     /// (README pictures without real window titles). The bars are the set's selected layout, so
     /// the screen matches the save; saves come from `-setsFile`.
     func demo(_ file: String) {
-        struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo] }
+        /// A window now unlike its save (design pictures of the window states): `gone` closed,
+        /// `display` + `desk` (place on that display's bar) another desktop, `frame` another
+        /// place; a window not in the save also needs `app` and `bundleID`.
+        struct Change: Decodable {
+            let window: CGWindowID
+            var gone: Bool?, display: String?, desk: Int?, frame: CGRect?, app: String?, bundleID: String?
+        }
+        struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo]; var windows: [Change]? }
         guard let d = try? JSONDecoder().decode(Demo.self, from: Data(contentsOf: URL(fileURLWithPath: file))) else { return }
         timer?.invalidate(); windowTimer?.invalidate(); watcher?.invalidate()
         trusted = true; current = d.current; screens = d.screens; selection = d.current; expanded = [d.current]
         let layout = saved[d.current] ?? [:]
         live = layout.mapValues { $0.map(\.key) }
-        liveSpaces = layout.mapValues { $0.enumerated().map { LiveSpace(id: $0.offset + 1, bundle: $0.element.bundleID, window: $0.element.window) } }
+        // Space IDs are unique over all displays, as on a Mac: 101… on the first display, 201… on the next.
+        let base = Dictionary(uniqueKeysWithValues: layout.keys.sorted().enumerated().map { ($0.element, ($0.offset + 1) * 100) })
+        liveSpaces = Dictionary(uniqueKeysWithValues: layout.map { disp, es in
+            (disp, es.enumerated().map { LiveSpace(id: base[disp]! + $0.offset + 1, bundle: $0.element.bundleID, window: $0.element.window) })
+        })
         // Windows as saved, on made-up 1000 × 625 screens: never the real ones read at launch.
         visible = Dictionary(uniqueKeysWithValues: d.screens.keys.map { ($0, CGRect(x: 0, y: 0, width: 1000, height: 625)) })
+        let bounds = { (f: CGRect) in CGRect(x: f.minX * 1000, y: f.minY * 625, width: f.width * 1000, height: f.height * 625) }
         var windows: [LiveWindow] = []
         for (disp, entries) in layout {
             for (i, e) in entries.enumerated() {
                 for w in e.windows ?? [] {
-                    let f = w.frame
-                    let bounds = CGRect(x: f.minX * 1000, y: f.minY * 625, width: f.width * 1000, height: f.height * 625)
                     windows.append(LiveWindow(id: w.window ?? 0, pid: 0, bundleID: w.bundleID, app: w.app, title: w.title,
-                                              space: i + 1, display: disp, bounds: bounds))
+                                              space: base[disp]! + i + 1, display: disp, bounds: bounds(w.frame)))
                 }
             }
+        }
+        for c in d.windows ?? [] {
+            let old = windows.firstIndex { $0.id == c.window }
+            let w = old.map { windows.remove(at: $0) }
+            if c.gone == true { continue }
+            guard let disp = c.display ?? w?.display, let b = base[disp] else { continue }
+            windows.insert(LiveWindow(id: c.window, pid: 0, bundleID: c.bundleID ?? w?.bundleID ?? "", app: c.app ?? w?.app ?? "", title: w?.title ?? "",
+                                      space: c.desk.map { b + $0 } ?? w?.space ?? b + 1, display: disp,
+                                      bounds: c.frame.map(bounds) ?? w?.bounds ?? .zero), at: 0)
         }
         liveWindows = windows
     }
@@ -1521,10 +1540,10 @@ struct WindowMap: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
+                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
+                                                   width: max(6, min(1, f.width) * g.size.width), height: max(5, min(1, f.height) * g.size.height)) }
                 ForEach(Array(windows.prefix(4).enumerated().reversed()), id: \.offset) { _, t in
-                    let f = t.window.frame
-                    let r = CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
-                                   width: max(6, min(1, f.width) * g.size.width), height: max(5, min(1, f.height) * g.size.height))
+                    let r = rect(t.now ?? t.window.frame)
                     ZStack {
                         RoundedRectangle(cornerRadius: 2).fill(fill)
                         RoundedRectangle(cornerRadius: 2)
@@ -1537,6 +1556,14 @@ struct WindowMap: View {
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }
+                // A moved window's saved place: a dashed outline over the windows.
+                ForEach(Array(windows.prefix(4).enumerated()), id: \.offset) { _, t in
+                    if t.now != nil {
+                        let r = rect(t.window.frame)
+                        RoundedRectangle(cornerRadius: 2).strokeBorder(color(t.state).opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                            .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                    }
+                }
             }
         }
         .clipped()
@@ -1546,16 +1573,40 @@ struct WindowMap: View {
 
 /// All windows of a desktop with more than four, under its tile: app, title, state.
 struct WindowList: View {
+    @EnvironmentObject var model: Model
     let windows: [WindowTile]
 
+    /// What differs, in words: "Na biurku 1 · DELL U2723QE", "Z biurka 1", "Przesunięte".
+    private func word(_ t: WindowTile) -> String? {
+        let desk = { (prefix: String) -> String in
+            guard let o = t.other else { return prefix }
+            let ds = model.displays(model.current)
+            let screen = o.monitor.flatMap { ds.indices.contains($0 - 1) ? "\u{00A0}· " + model.name(ds[$0 - 1]) : nil } ?? ""   // a wrap after the dot, not before it
+            return prefix + "\u{00A0}\(o.desk)" + screen
+        }
+        return switch t.state {
+        case .ok: nil
+        case .elsewhere: desk(String(localized: "Na biurku"))
+        case .guest: desk(String(localized: "Z biurka"))
+        case .moved: String(localized: "Przesunięte")
+        case .missing: String(localized: "Brak okna")
+        case .unsaved: String(localized: "Nie zapisane")
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(windows.enumerated()), id: \.offset) { _, t in
-                HStack(spacing: 4) {
+                HStack(alignment: .top, spacing: 4) {
                     Image(nsImage: appIcon(t.window.bundleID)).resizable().frame(width: 12, height: 12)
-                    Text(verbatim: t.window.title.isEmpty ? t.window.app : t.window.title).font(.caption2).lineLimit(1).truncationMode(.tail)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: t.window.title.isEmpty ? t.window.app : t.window.title).font(.caption2).lineLimit(1).truncationMode(.tail)
+                        if let w = word(t) {
+                            Text(verbatim: w).font(.caption2.weight(.semibold)).foregroundStyle(SpaceTile.windowColor(t.state))
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     Spacer(minLength: 0)
-                    if t.state != .ok { Circle().fill(SpaceTile.windowColor(t.state)).frame(width: 6, height: 6) }
                 }
             }
         }
@@ -1582,7 +1633,7 @@ struct MonitorView: View {
                         ForEach(Array(tiles.enumerated()), id: \.offset) { i, t in
                             VStack(spacing: 4) {
                                 SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid)
-                                if t.windows.count > 4, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
+                                if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
                             }
                         }
                     }
@@ -1648,7 +1699,7 @@ struct SpaceTile: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.5), lineWidth: 1))
                 HStack(spacing: 2) {
                     Text(verbatim: name + " · \(tile.windows.count)").font(.caption).lineLimit(1)
-                    if tile.windows.count > 4 {
+                    if tile.hasWindowList {
                         let key = "\(display)#\(index - 1)", open = model.openDesktops.contains(key)
                         Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
                             Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold))

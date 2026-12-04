@@ -558,8 +558,9 @@ func launchMissingApps(_ saved: Layout, only: String? = nil) -> Bool {
 @discardableResult
 func restoreBridge() -> Bool {
     guard let saved = loadAll()[profileKey()] else { print("Brak zapisanego układu dla tych monitorów."); return false }
+    let t0 = Date()   // "Gotowe w" counts the full-screen entries too
     enterMissingFullScreen(saved)
-    let t0 = Date(), target = liveTarget(saved: saved, titles: liveTitles())
+    let target = liveTarget(saved: saved, titles: liveTitles())
     if liveBars().allSatisfy({ target[$0.key] == $0.value }) { print("Już ułożone"); return true }
     for (d, ids) in target.sorted(by: { $0.key < $1.key }) {
         for (i, id) in ids.enumerated() where liveBars()[d]?.firstIndex(of: id) != i {

@@ -168,23 +168,29 @@ private func remoteElements(pid: pid_t, _ range: Range<UInt64> = 0..<50_000) -> 
 /// Every standard window of an app: also on other Spaces, on desktops not shown, minimized.
 /// kAXWindowsAttribute lists only windows of the shown Spaces (after a restart the windows are
 /// spread over desktops and that list misses most of them).
-func axAllWindows(pid: pid_t) -> [AXUIElement] {
-    var out = axWindows(pid: pid), seen = Set(out.compactMap(windowID))
-    for el in remoteElements(pid: pid) {
+func axAllWindows(pid: pid_t) -> [AXUIElement] { Array(axWindowsLazy(pid: pid)) }
+
+/// `axAllWindows` found one by one: the shown ones first, then the element scan, which takes
+/// seconds for an app with many elements (Fork: 2.4 s), so a caller can stop at the one it needs.
+func axWindowsLazy(pid: pid_t) -> AnySequence<AXUIElement> {
+    let shown = axWindows(pid: pid)
+    var seen = Set(shown.compactMap(windowID))
+    let rest = remoteElements(pid: pid).lazy.filter { el in
         guard let id = windowID(el), !seen.contains(id),
-              (attr(el, kAXSubroleAttribute) as String?) == kAXStandardWindowSubrole as String else { continue }
-        out.append(el); seen.insert(id)
+              (attr(el, kAXSubroleAttribute) as String?) == kAXStandardWindowSubrole as String else { return false }
+        seen.insert(id); return true
     }
-    return out
+    return AnySequence([AnySequence(shown), AnySequence(rest)].joined())
 }
 
 /// An ordinary (not full-screen) window of the app, wherever it is, the one with `title` first.
 /// Minimized windows come back, so they can go full screen.
 func normalWindow(_ bundleID: String, title wanted: String = "", excluding: Set<CGWindowID>) -> Taken? {
-    let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).flatMap { app in
-        axAllWindows(pid: app.processIdentifier).map { (pid: app.processIdentifier, w: $0) }
+    // Lazy: the scan stops at the titled window; a second, short pass takes the first one.
+    let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).lazy.flatMap { app in
+        axWindowsLazy(pid: app.processIdentifier).lazy.map { (pid: app.processIdentifier, w: $0) }
     }.filter { c in windowID(c.w).map { !excluding.contains($0) } == true && !isFullScreen(c.w) }
-    guard let c = all.first(where: { !wanted.isEmpty && title($0.w) == wanted }) ?? all.first else { return nil }
+    guard let c = all.first(where: { wanted.isEmpty || title($0.w) == wanted }) ?? all.first(where: { _ in true }) else { return nil }
     if (attr(c.w, kAXMinimizedAttribute) as Bool?) == true {
         AXUIElementSetAttributeValue(c.w, kAXMinimizedAttribute as CFString, false as CFBoolean)
     }
@@ -802,10 +808,14 @@ func enterFullScreen(_ t: Taken, on bounds: CGRect?) -> Bool {
     let place = { if let b = bounds { move(t.window, to: CGPoint(x: b.minX + 50, y: b.minY + 50)) } }
     let onBar = { liveDisplays().flatMap(\.spaces).contains { $0.windowID == t.id } }
     place()
+    let t0 = Date()
+    let shown = { liveDisplays().contains { d in d.spaces.contains { $0.windowID == t.id && $0.id == d.current } } }
     if setFullScreen(t.window, true, timeout: 1.5) && waitUntil(timeout: 1.5, onBar) {
-        Thread.sleep(forTimeInterval: 0.3)   // a request during macOS's own transition is dropped
+        // macOS then switches to the new Space (~0.7 s) and drops a request made meanwhile (T66).
+        waitUntil(timeout: 1.5, shown)
         return true
     }
+    print(String(format: "    %@ %@: bez pokazywania nie weszło (%.1f s), pokazuję jego biurko", t.bundleID, windowLabel(t.id), Date().timeIntervalSince(t0)))
     // Some apps (Brave, IntelliJ) ignore it for a window on a desktop not shown (T58): show that
     // desktop. Its Space comes from SkyLight; activating the app is the last resort only.
     if let id = t.id, let space = spaces(ofWindow: id).first, goTo(space) {
@@ -817,7 +827,7 @@ func enterFullScreen(_ t: Taken, on bounds: CGRect?) -> Bool {
     place()
     guard setFullScreen(t.window, true), waitUntil(timeout: 3, onBar) else { return false }
     // Shown now: macOS switches to the new Space; the next window must not start meanwhile (T44).
-    waitUntil { liveDisplays().contains { d in d.spaces.contains { $0.windowID == t.id && $0.id == d.current } } }
+    waitUntil(shown)
     return true
 }
 
@@ -1091,15 +1101,32 @@ case "fstest":   // T43: full screen off and on again for one window, without vi
     at("nowa przestrzeń=\(back), AXFullScreen=\(isFullScreen(w))")
     Thread.sleep(forTimeInterval: 1)
     at("po 1 s")
-case "fson":   // T56: full screen on for a window by number, without showing its Space first
-    let id = CGWindowID(CommandLine.arguments.dropFirst(2).first ?? "") ?? 0, t0 = Date()
-    guard let app = NSWorkspace.shared.runningApplications.first(where: { axWindow(pid: $0.processIdentifier, id: id) != nil }),
-          let w = axWindow(pid: app.processIdentifier, id: id) else { print("nie ma okna #\(id)"); exit(1) }
+case "fson":   // T56/T66: full screen on for windows by number, all requests at once, no Space shown first
+    let args = CommandLine.arguments.dropFirst(2), on = args.last != "off"   // `fson <id…> off`: leave full screen
+    let t0 = Date(), ws: [(CGWindowID, AXUIElement)] = args.compactMap(CGWindowID.init).compactMap { id in
+        // The owner from the window list: asking every app over AX stalls on a busy one.
+        let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first
+        return (info?[kCGWindowOwnerPID as String] as? pid_t).flatMap { axWindow(pid: $0, id: id) }.map { (id, $0) }
+    }
+    guard !ws.isEmpty else { print("nie ma takich okien"); exit(1) }
     print("pokazane przed: \(liveDisplays().map(\.current))")
-    let on = CommandLine.arguments.dropFirst(3).first != "off"   // `fson <id> off`: leave full screen
-    AXUIElementSetAttributeValue(w, "AXFullScreen" as CFString, on as CFBoolean)
-    let ok = waitUntil(timeout: 4) { liveDisplays().flatMap(\.spaces).contains { $0.windowID == id } == on }
-    print(String(format: "nowa przestrzeń=%@ po %.2f s, pokazane po: %@", ok ? "tak" : "nie", Date().timeIntervalSince(t0), "\(liveDisplays().map(\.current))"))
+    ws.forEach { AXUIElementSetAttributeValue($0.1, "AXFullScreen" as CFString, on as CFBoolean) }
+    var pending = Set(ws.map(\.0))
+    _ = waitUntil(timeout: 6) {
+        let bar = Set(liveDisplays().flatMap(\.spaces).compactMap(\.windowID))
+        for id in pending where bar.contains(id) == on {
+            pending.remove(id); print(String(format: "  #%d po %.2f s", id, Date().timeIntervalSince(t0)))
+        }
+        return pending.isEmpty
+    }
+    print(String(format: "nie weszło: %@, po %.2f s, pokazane po: %@", "\(pending.sorted())", Date().timeIntervalSince(t0), "\(liveDisplays().map(\.current))"))
+    // What enterFullScreen waits for: the AX attribute, and macOS showing the new Space.
+    if on, let (id, w) = ws.first {
+        let ax = waitUntil(timeout: 5) { isFullScreen(w) }
+        print(String(format: "  #%d AXFullScreen=%@ po %.2f s", id, ax ? "tak" : "nie", Date().timeIntervalSince(t0)))
+        let shown = waitUntil(timeout: 5) { liveDisplays().contains { d in d.spaces.contains { $0.windowID == id && $0.id == d.current } } }
+        print(String(format: "  #%d pokazane=%@ po %.2f s", id, shown ? "tak" : "nie", Date().timeIntervalSince(t0)))
+    }
 case "axwhich":   // debug: role and title of what axWindow returns for every full-screen Space
     for s in liveDisplays().flatMap(\.spaces) where s.isFullScreen {
         guard let pid = s.pid, let id = s.windowID, let w = axWindow(pid: pid, id: id) else { continue }

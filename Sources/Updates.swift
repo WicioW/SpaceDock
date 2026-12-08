@@ -16,7 +16,7 @@ enum Updates {
 
 struct CheckForUpdatesButton: View {
     var body: some View {
-        Button("Sprawdź aktualizacje…") { Updates.check() }
+        Button { Updates.check() } label: { Label("Sprawdź aktualizacje…", systemImage: "arrow.triangle.2.circlepath") }
             .disabled(Updates.controller == nil)
     }
 }

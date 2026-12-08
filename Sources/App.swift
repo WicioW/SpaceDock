@@ -753,6 +753,7 @@ struct SpacesApp: App {
         .commands {
             CommandGroup(after: .appInfo) { CheckForUpdatesButton() }
             CommandGroup(replacing: .appSettings) { SettingsCommand().environmentObject(model) }
+            CommandGroup(replacing: .help) { GuideCommand().environmentObject(model) }
         }
         Settings {   // app menu → Settings… (⌘,), also from the menu bar icon
             SettingsPanel().environmentObject(model)
@@ -774,6 +775,7 @@ struct SpacesApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)   // LSUIElement: starts with no Dock icon or app menu
+        menuCheckboxes()
         _ = Updates.controller   // starts the daily update check
         // `-bannerTest warn|info|open`: the restore banner at once and for good (until the app
         // quits), to look at it and its animation; the look follows the panel setting.
@@ -784,6 +786,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// The menu bar menu's "Automatycznie" switches: a box in the tick column, empty when off. A
+    /// menu's tick shows only when on, so an option that is off did not look like one, and SwiftUI
+    /// has no way to set the column's images: they are set on the menu items SwiftUI built.
+    private func menuCheckboxes() {
+        let on = NSImage(systemSymbolName: "checkmark.square.fill", accessibilityDescription: nil)
+        let off = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
+        let mark = { (n: Notification) in
+            let titles = [String(localized: "Przywracaj"), String(localized: "Zapisuj")]
+            for item in (n.object as? NSMenu)?.items ?? [] where titles.contains(item.title) {
+                item.onStateImage = on
+                item.offStateImage = off
+            }
+        }
+        for name in [NSMenu.didAddItemNotification, NSMenu.didBeginTrackingNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: mark)
+        }
+    }
+}
+
+/// "How to Use SpaceDock…" (menu bar menu, Help menu): the guide (Guide.swift), from the main window.
+struct GuideCommand: View {
+    @EnvironmentObject var model: Model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button {
+            Guide.shared.openMain = { openWindow(id: "main") }
+            Guide.shared.openSettings = { openSettings() }
+            Guide.shared.start(model)
+        } label: { Label("Jak używać SpaceDock…", systemImage: "questionmark.circle") }
+    }
 }
 
 /// App menu → Settings… (⌘,), in the look that is on.
@@ -827,28 +862,38 @@ struct MenuContent: View {
                 }
             }
         }
-        Button("Pokaż okno") {
-            openWindow(id: "main")
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        Button("Przywróć") { model.restoreNow() }
+        // Groups: restore, save, the automation, windows to open, rarely used, then Ko-fi and Quit.
+        // A Section brings its own separators (the menu had one after "Układy" with no Divider).
+        if layouts.isEmpty { Divider() }
+        Button { model.restoreNow() } label: { Label("Przywróć", systemImage: "arrow.counterclockwise") }
             .disabled(model.saved[model.current] == nil || model.busy || !model.trusted)
-        Button("Przywróć z brakującymi") { model.restoreNow(openApps: true) }
+        Button { model.restoreNow(openApps: true) } label: { Label("Przywróć z brakującymi", systemImage: "arrow.up.forward.app") }
             .disabled(model.saved[model.current] == nil || model.busy || !model.trusted)
             .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")
+        Divider()
         if let l = model.sets[model.current]?.current {
-            Button("Zapisz „\(model.name(of: l))”") { model.save() }
+            Button { model.save() } label: { Label("Zapisz „\(model.name(of: l))”", systemImage: "square.and.arrow.down") }
         }
-        Button("Zapisz jako nowy…") {
+        Button {
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
             model.askNew()
+        } label: { Label("Zapisz jako nowy…", systemImage: "plus.square.on.square") }
+        Section("Automatycznie") {
+            // Toggles: their box (empty or ticked) goes in the tick column, see `menuCheckboxes`.
+            Toggle("Przywracaj", isOn: $autoRestore)
+            Toggle("Zapisuj", isOn: $autoSave)
         }
-        Toggle("Przywracaj automatycznie", isOn: $autoRestore)
-        Toggle("Zapisuj automatycznie", isOn: $autoSave)
-        Button("Pokaż log") { NSWorkspace.shared.open(logFile) }
+        Button {
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        } label: { Label("Pokaż okno", systemImage: "macwindow") }
+        Button { showSettings(model, openWindow: openWindow, openSettings: openSettings) } label: { Label("Ustawienia…", systemImage: "gearshape") }
+            .keyboardShortcut(",")
+        GuideCommand()
+        Divider()
         CheckForUpdatesButton()
-        Button("Ustawienia…") { showSettings(model, openWindow: openWindow, openSettings: openSettings) }
+        Button { NSWorkspace.shared.open(logFile) } label: { Label("Pokaż log", systemImage: "doc.text") }
         Divider()
         Button { NSWorkspace.shared.open(supportURL) } label: {
             Image(nsImage: Self.kofiCup)
@@ -884,6 +929,8 @@ struct MenuContent: View {
 struct RootView: View {
     @EnvironmentObject var model: Model
     @AppStorage(PanelKey.on) private var panelOn = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Group {
@@ -899,6 +946,9 @@ struct RootView: View {
         .onAppear {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
+            Guide.shared.openMain = { openWindow(id: "main") }
+            Guide.shared.openSettings = { openSettings() }
+            Guide.shared.showOnce(model)
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
         // Regular only on the desktop the window is on: a regular app's menu bar icon does not
@@ -946,7 +996,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
         ZStack {
             HStack {
-                Text("SpaceDock").font(.headline)
+                Text("SpaceDock").font(.headline).guideAnchor(.title)
                 Spacer()
             }
             .padding(.leading, 82)
@@ -964,6 +1014,7 @@ struct ContentView: View {
                     .onMove { model.move(key, $0, $1) }
                     if key == model.current {
                         Button { model.askNew() } label: { Label("Zapisz jako nowy…", systemImage: "plus").lineLimit(1) }
+                            .guideAnchor(.saveAsNew)
                             .buttonStyle(.borderless)
                             .foregroundStyle(.secondary)
                             .disabled(!model.trusted)
@@ -1006,6 +1057,7 @@ struct ContentView: View {
                 // The toggle belongs to the sidebar: its own header row, at the column's right edge.
                 HStack {
                     Text("Zestawy monitorów").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .guideAnchor(.sets)
                     Spacer()
                     sidebarToggle
                 }
@@ -1073,6 +1125,7 @@ struct SettingsPanel: View {
                     GridRow {
                         Text("Przywracanie")
                         modePicker($autoRestore)
+                            .guideAnchor(.autoMode)
                             .help("Automatycznie: po podłączeniu lub odłączeniu monitora. Ręcznie: przycisk Przywróć")
                     }
                     GridRow {
@@ -1106,6 +1159,7 @@ struct SettingsPanel: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        .guideAnchor(.otherApps)
                     }
                     GridRow {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
@@ -1147,6 +1201,7 @@ struct SettingsPanel: View {
                         ShortcutField(.restoreOpen)
                     }
                 }
+                .guideAnchor(.shortcuts)
                 Divider()
                 Text("Układy").font(.headline)
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
@@ -1222,12 +1277,17 @@ struct SettingsPanel: View {
                 }
                 Toggle("Uruchamiaj przy logowaniu", isOn: Binding(get: { model.loginItem }, set: { model.setLoginItem($0) }))
                 AutoUpdateToggle()
+                Button("Pokaż przewodnik") {
+                    NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }?.close()
+                    Guide.shared.start(model)
+                }
                 Divider()
                 Button { NSWorkspace.shared.open(supportURL) } label: {
                     Label("Wesprzyj na Ko-fi", systemImage: "cup.and.saucer.fill")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Color(red: 1, green: 0.37, blue: 0.36))   // Ko-fi's coral
+                .guideAnchor(.kofi)
             }
             .tabItem { Label("Apka", systemImage: "macwindow") }
             .tag("app")
@@ -1280,6 +1340,7 @@ struct SidebarStatus: View {
         }
         .font(.callout)
         .lineLimit(1)
+        .guideAnchor(.permission)
     }
 }
 
@@ -1312,6 +1373,7 @@ struct ProfileView: View {
                 Spacer()
                 if key == model.current {
                     Button("Zapisz") { model.save() }
+                        .guideAnchor(.save)
                         .disabled(preview)
                         .help(preview ? "Zapis działa tylko na układ na ekranie" : "Zapisuje obecne przestrzenie do tego układu")
                     let restore = { (open: Bool) in
@@ -1320,7 +1382,8 @@ struct ProfileView: View {
                     let restoreButton = Button(model.busy ? "Przywracam…" : "Przywróć") { restore(false) }
                         .disabled(viewed == nil || model.busy || !model.trusted)
                         .help(model.trusted ? "Ustaw przestrzenie jak w zapisie" : "Wymaga uprawnienia Dostępność dla tej apki")
-                    if preview { restoreButton.buttonStyle(.borderedProminent) } else { restoreButton }
+                    Group { if preview { restoreButton.buttonStyle(.borderedProminent) } else { restoreButton } }
+                        .guideAnchor(.restore)
                     Button("Przywróć z brakującymi") { restore(true) }
                         .disabled(viewed == nil || model.busy || !model.trusted)
                         .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")

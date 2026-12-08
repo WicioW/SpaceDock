@@ -236,3 +236,37 @@
 "Z biurka" = "来自桌面";
 "Przesunięte" = "已移动";
 "Brak okna" = "窗口缺失";
+
+/* Guide (Sources/Guide.swift, docs/przewodnik.md) */
+"Witaj w SpaceDock" = "欢迎使用 SpaceDock";
+"SpaceDock zapamiętuje kolejność przestrzeni i apek pełnoekranowych dla każdego zestawu monitorów. Po podłączeniu lub odłączeniu monitora układa je z powrotem. Pokazać, jak działa i co da się ustawić?" = "SpaceDock 会为每组显示器记住空间和全屏应用的顺序，并在连接或断开显示器后恢复。要看看它如何工作以及可以设置什么吗？";
+"Bez niego SpaceDock nie przestawi przestrzeni. Kliknij „Nadaj uprawnienie…” i włącz SpaceDock w Ustawieniach systemowych. Przewodnik przejdzie dalej sam." = "没有它，SpaceDock 无法移动空间。点按“授予权限…”，然后在“系统设置”中打开 SpaceDock。指南会自动继续。";
+"Każdy zestaw monitorów ma swój zapis, np. „Sam laptop” i „Laptop + DELL”. TERAZ oznacza zestaw, który jest podłączony." = "每组显示器单独保存，例如“仅笔记本电脑”和“笔记本电脑 + DELL”。“当前”标出已连接的组合。";
+"Kilka układów na zestaw" = "每个组合可有多个布局";
+"Jeden zestaw monitorów może mieć kilka układów z różnymi apkami, np. „Praca” i „Wieczór”. „Zapisz jako nowy…” dodaje układ. Przełączysz je z menu w pasku albo skrótem." = "同一组显示器可以有多个包含不同应用的布局，例如“工作”和“晚上”。“另存为新布局…”可添加布局。可从菜单栏或用快捷键切换。";
+"Zapisz układ" = "保存布局";
+"Ułóż przestrzenie i apki pełnoekranowe tak, jak lubisz, i kliknij „Zapisz”. Przewodnik przejdzie dalej po zapisie." = "按你喜欢的方式排列空间和全屏应用，然后点按“保存”。保存后指南会自动继续。";
+"Po zmianie monitorów SpaceDock sam ułoży przestrzenie jak w zapisie. Ręcznie: „Przywróć”. „Przywróć z brakującymi” najpierw otwiera zamknięte apki." = "显示器变化后，SpaceDock 会按保存的样子重新排列空间。手动：点按“恢复”。“恢复（含缺失的应用）”会先打开已退出的应用。";
+"Ręcznie albo automatycznie" = "手动或自动";
+"Zapis: automatycznie, gdy kolejność stoi 5 s, albo ręcznie przyciskiem „Zapisz”. Przywracanie: automatycznie po zmianie monitorów albo ręcznie przyciskiem „Przywróć”." = "保存：顺序保持 5 秒不变后自动保存，或手动点按“保存”。恢复：显示器变化后自动恢复，或手动点按“恢复”。";
+"Inne apki i okna" = "其他应用和窗口";
+"„Schowaj” minimalizuje apki pełnoekranowe spoza układu, nigdy ich nie zamykamy. „Okna na biurkach” przywraca też zwykłe okna (macOS 26+)." = "“隐藏”会最小化不在布局中的全屏应用，从不退出它们。“桌面窗口”还会恢复普通窗口（macOS 26+）。";
+"Skróty klawiszowe" = "键盘快捷键";
+"Ustaw skróty do zapisu i przywracania. Skróty układów, np. ⌃⌥1 i ⌃⌥2, przełączają pierwszy i drugi układ. Działają z każdej apki. Domyślnie żadnego skrótu nie ma." = "可设置保存和恢复的快捷键。布局快捷键（如 ⌃⌥1 和 ⌃⌥2）可切换到第一个和第二个布局，在任何应用中都有效。默认未设置任何快捷键。";
+"To wszystko" = "就这些";
+"SpaceDock jest darmowy. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój na Ko-fi. Przewodnik otworzysz znowu z menu w pasku: „Jak używać SpaceDock…”." = "SpaceDock 是免费的。如果它为你节省了时间，可以在 Ko-fi 上支持它的开发。要再次查看本指南，请在菜单栏菜单中选择“如何使用 SpaceDock…”。";
+"%lld z %lld" = "%lld / %lld";
+"Uprawnienie nadane" = "已授予权限";
+"Pomiń przewodnik" = "跳过指南";
+"Nie teraz" = "以后再说";
+"Pokaż" = "带我看看";
+"Wstecz" = "上一步";
+"Dalej" = "下一步";
+"Gotowe" = "完成";
+"Jak używać SpaceDock…" = "如何使用 SpaceDock…";
+"Pokaż przewodnik" = "显示指南";
+
+/* Menu bar menu, under "Automatycznie" */
+"Przywracaj" = "恢复";
+"Zapisuj" = "保存";
+

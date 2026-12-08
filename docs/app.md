@@ -145,6 +145,16 @@ działają tylko na wybranym układzie. Ustalenia i design:
   zmiana wyglądu przełącza okno ustawień (Neon: okienko w panelu, Zwykły: systemowe na karcie
   Apka).
 - **Test na kopii zapisów:** `--args -setsFile /ścieżka/kopia.json` (apka pisze tylko do kopii).
+- **Przewodnik** (od 2026-12-08, `Sources/Guide.swift`, projekt i teksty: `docs/przewodnik.md`):
+  - dymki `NSPopover` ze strzałką przy prawdziwych elementach okna i Ustawień, po jednym;
+  - 10 kroków, „Pomiń przewodnik” (Esc) na każdym, Wstecz i Dalej (Return), na końcu Ko-fi;
+  - pokazuje się sam raz, przy pierwszym uruchomieniu bez zapisów (`guideShown`); po aktualizacji
+    się nie pokazuje;
+  - ponownie: menu w pasku i menu Pomoc („Jak używać SpaceDock…”), Ustawienia → Apka;
+  - na czas przewodnika wygląd zwykły, neon wraca po nim.
+  - Test: `--args -guideStep N` pokazuje krok N. `--args -guideShot <folder>` przechodzi wszystkie
+    kroki, zapisuje `step-N.png` (okno z dymkiem, własne okna apki, bez uprawnienia do nagrywania
+    ekranu) i zamyka apkę. Z `-AppleLanguages "(es)"` w innym języku.
 
 Testy z uprawnieniem apki: `tools/run-in-app.sh <komenda>` (np. `restore-drag`, `mcbars`, `mcmove`).
 Języki: polski (tekst w kodzie jest kluczem), angielski, hiszpański, chiński uproszczony, w

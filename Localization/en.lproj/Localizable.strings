@@ -236,3 +236,37 @@
 "Z biurka" = "From desktop";
 "Przesunięte" = "Moved";
 "Brak okna" = "Window missing";
+
+/* Guide (Sources/Guide.swift, docs/przewodnik.md) */
+"Witaj w SpaceDock" = "Welcome to SpaceDock";
+"SpaceDock zapamiętuje kolejność przestrzeni i apek pełnoekranowych dla każdego zestawu monitorów. Po podłączeniu lub odłączeniu monitora układa je z powrotem. Pokazać, jak działa i co da się ustawić?" = "SpaceDock remembers the order of your Spaces and full-screen apps for each set of displays. When you plug in or unplug a monitor, it puts them back. Want a tour of how it works and what you can set?";
+"Bez niego SpaceDock nie przestawi przestrzeni. Kliknij „Nadaj uprawnienie…” i włącz SpaceDock w Ustawieniach systemowych. Przewodnik przejdzie dalej sam." = "Without it, SpaceDock can’t move your Spaces. Click Grant Permission… and turn SpaceDock on in System Settings. The guide moves on by itself.";
+"Każdy zestaw monitorów ma swój zapis, np. „Sam laptop” i „Laptop + DELL”. TERAZ oznacza zestaw, który jest podłączony." = "Each set of displays is saved on its own, like “Laptop only” and “Laptop + DELL”. NOW marks the set that is connected.";
+"Kilka układów na zestaw" = "Several layouts per set";
+"Jeden zestaw monitorów może mieć kilka układów z różnymi apkami, np. „Praca” i „Wieczór”. „Zapisz jako nowy…” dodaje układ. Przełączysz je z menu w pasku albo skrótem." = "One set of displays can have several layouts with different apps, like “Work” and “Evening”. Save as New… adds one. Switch between them from the menu bar or with a shortcut.";
+"Zapisz układ" = "Save a layout";
+"Ułóż przestrzenie i apki pełnoekranowe tak, jak lubisz, i kliknij „Zapisz”. Przewodnik przejdzie dalej po zapisie." = "Arrange your Spaces and full-screen apps the way you like, then click Save. The guide moves on once it’s saved.";
+"Po zmianie monitorów SpaceDock sam ułoży przestrzenie jak w zapisie. Ręcznie: „Przywróć”. „Przywróć z brakującymi” najpierw otwiera zamknięte apki." = "When your displays change, SpaceDock puts your Spaces back as saved. By hand: Restore. Restore with Missing Apps opens closed apps first.";
+"Ręcznie albo automatycznie" = "Manual or automatic";
+"Zapis: automatycznie, gdy kolejność stoi 5 s, albo ręcznie przyciskiem „Zapisz”. Przywracanie: automatycznie po zmianie monitorów albo ręcznie przyciskiem „Przywróć”." = "Save: automatically once the order stays put for 5 s, or by hand with Save. Restore: automatically after displays change, or by hand with Restore.";
+"Inne apki i okna" = "Other apps and windows";
+"„Schowaj” minimalizuje apki pełnoekranowe spoza układu, nigdy ich nie zamykamy. „Okna na biurkach” przywraca też zwykłe okna (macOS 26+)." = "Hide minimizes full-screen apps that aren’t in the layout; we never quit them. Desktop windows also puts regular windows back (macOS 26+).";
+"Skróty klawiszowe" = "Keyboard shortcuts";
+"Ustaw skróty do zapisu i przywracania. Skróty układów, np. ⌃⌥1 i ⌃⌥2, przełączają pierwszy i drugi układ. Działają z każdej apki. Domyślnie żadnego skrótu nie ma." = "Set shortcuts to save and restore. Layout shortcuts such as ⌃⌥1 and ⌃⌥2 switch to the first and second layout. They work from any app. None are set by default.";
+"To wszystko" = "That’s it";
+"SpaceDock jest darmowy. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój na Ko-fi. Przewodnik otworzysz znowu z menu w pasku: „Jak używać SpaceDock…”." = "SpaceDock is free. If it saves you time, you can support its development on Ko-fi. To see this guide again, choose How to Use SpaceDock… in the menu bar menu.";
+"%lld z %lld" = "%lld of %lld";
+"Uprawnienie nadane" = "Permission granted";
+"Pomiń przewodnik" = "Skip Guide";
+"Nie teraz" = "Not Now";
+"Pokaż" = "Show Me Around";
+"Wstecz" = "Back";
+"Dalej" = "Next";
+"Gotowe" = "Done";
+"Jak używać SpaceDock…" = "How to Use SpaceDock…";
+"Pokaż przewodnik" = "Show Guide";
+
+/* Menu bar menu, under "Automatycznie" */
+"Przywracaj" = "Restore";
+"Zapisuj" = "Save";
+

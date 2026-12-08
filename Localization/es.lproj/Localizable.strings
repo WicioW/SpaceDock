@@ -236,3 +236,37 @@
 "Z biurka" = "Del escritorio";
 "Przesunięte" = "Movida";
 "Brak okna" = "Falta la ventana";
+
+/* Guide (Sources/Guide.swift, docs/przewodnik.md) */
+"Witaj w SpaceDock" = "Te damos la bienvenida a SpaceDock";
+"SpaceDock zapamiętuje kolejność przestrzeni i apek pełnoekranowych dla każdego zestawu monitorów. Po podłączeniu lub odłączeniu monitora układa je z powrotem. Pokazać, jak działa i co da się ustawić?" = "SpaceDock recuerda el orden de tus espacios y apps a pantalla completa para cada conjunto de pantallas. Al conectar o desconectar un monitor, los vuelve a ordenar. ¿Te mostramos cómo funciona y qué puedes ajustar?";
+"Bez niego SpaceDock nie przestawi przestrzeni. Kliknij „Nadaj uprawnienie…” i włącz SpaceDock w Ustawieniach systemowych. Przewodnik przejdzie dalej sam." = "Sin él, SpaceDock no puede mover los espacios. Haz clic en Conceder permiso… y activa SpaceDock en Ajustes del Sistema. La guía seguirá sola.";
+"Każdy zestaw monitorów ma swój zapis, np. „Sam laptop” i „Laptop + DELL”. TERAZ oznacza zestaw, który jest podłączony." = "Cada conjunto de pantallas se guarda por separado, como «Solo el portátil» y «Portátil + DELL». AHORA marca el conjunto conectado.";
+"Kilka układów na zestaw" = "Varios diseños por conjunto";
+"Jeden zestaw monitorów może mieć kilka układów z różnymi apkami, np. „Praca” i „Wieczór”. „Zapisz jako nowy…” dodaje układ. Przełączysz je z menu w pasku albo skrótem." = "Un conjunto de pantallas puede tener varios diseños con apps distintas, como «Trabajo» y «Noche». Guardar como nuevo… añade uno. Cambia entre ellos desde la barra de menús o con un atajo.";
+"Zapisz układ" = "Guarda un diseño";
+"Ułóż przestrzenie i apki pełnoekranowe tak, jak lubisz, i kliknij „Zapisz”. Przewodnik przejdzie dalej po zapisie." = "Ordena los espacios y las apps a pantalla completa como prefieras y haz clic en Guardar. La guía seguirá cuando se guarde.";
+"Po zmianie monitorów SpaceDock sam ułoży przestrzenie jak w zapisie. Ręcznie: „Przywróć”. „Przywróć z brakującymi” najpierw otwiera zamknięte apki." = "Cuando cambian las pantallas, SpaceDock vuelve a ordenar los espacios como se guardaron. A mano: Restaurar. Restaurar con apps faltantes abre primero las apps cerradas.";
+"Ręcznie albo automatycznie" = "Manual o automático";
+"Zapis: automatycznie, gdy kolejność stoi 5 s, albo ręcznie przyciskiem „Zapisz”. Przywracanie: automatycznie po zmianie monitorów albo ręcznie przyciskiem „Przywróć”." = "Guardado: automático cuando el orden no cambia durante 5 s, o a mano con Guardar. Restauración: automática al cambiar las pantallas, o a mano con Restaurar.";
+"Inne apki i okna" = "Otras apps y ventanas";
+"„Schowaj” minimalizuje apki pełnoekranowe spoza układu, nigdy ich nie zamykamy. „Okna na biurkach” przywraca też zwykłe okna (macOS 26+)." = "Ocultar minimiza las apps a pantalla completa que no están en el diseño; nunca las cerramos. Ventanas en escritorios también restaura las ventanas normales (macOS 26+).";
+"Skróty klawiszowe" = "Atajos de teclado";
+"Ustaw skróty do zapisu i przywracania. Skróty układów, np. ⌃⌥1 i ⌃⌥2, przełączają pierwszy i drugi układ. Działają z każdej apki. Domyślnie żadnego skrótu nie ma." = "Define atajos para guardar y restaurar. Los atajos de diseños, como ⌃⌥1 y ⌃⌥2, cambian al primer y al segundo diseño. Funcionan desde cualquier app. Por omisión no hay ninguno.";
+"To wszystko" = "Eso es todo";
+"SpaceDock jest darmowy. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój na Ko-fi. Przewodnik otworzysz znowu z menu w pasku: „Jak używać SpaceDock…”." = "SpaceDock es gratis. Si te ahorra tiempo, puedes apoyar su desarrollo en Ko-fi. Para ver esta guía otra vez, elige Cómo usar SpaceDock… en el menú de la barra.";
+"%lld z %lld" = "%lld de %lld";
+"Uprawnienie nadane" = "Permiso concedido";
+"Pomiń przewodnik" = "Omitir guía";
+"Nie teraz" = "Ahora no";
+"Pokaż" = "Muéstramelo";
+"Wstecz" = "Atrás";
+"Dalej" = "Siguiente";
+"Gotowe" = "Hecho";
+"Jak używać SpaceDock…" = "Cómo usar SpaceDock…";
+"Pokaż przewodnik" = "Mostrar guía";
+
+/* Menu bar menu, under "Automatycznie" */
+"Przywracaj" = "Restaurar";
+"Zapisuj" = "Guardar";
+

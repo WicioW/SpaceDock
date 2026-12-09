@@ -91,7 +91,8 @@ private let panelMarks = ["配置": "LAYOUT", "接続中": "ONLINE", "保存": "
                           "設定": "SETTINGS", "方式": "METHOD", "言語": "LANGUAGE", "起動": "LOGIN", "監視": "WATCH", "偏差": "DEVIATION",
                           "切替": "SWITCH", "配置中": "BUSY", "操作禁止": "HANDS OFF",
                           "閲覧": "PREVIEW", "現": "NOW", "新規": "NEW", "初回": "FIRST", "削除": "DELETE", "改名": "RENAME",
-                          "外": "OTHER", "残": "LEAVE", "隠": "HIDE", "鍵": "KEYS", "系": "SYSTEM", "支援": "SUPPORT", "窓": "WINDOWS"]
+                          "外": "OTHER", "残": "LEAVE", "隠": "HIDE", "鍵": "KEYS", "系": "SYSTEM", "支援": "SUPPORT", "窓": "WINDOWS",
+                          "外観": "LOOK", "更新": "UPDATES"]
 private func J(_ mark: String) -> String { panelChinese ? panelMarks[mark] ?? mark : mark }
 
 /// The restore banner in the panel look (design RV-C, docs/design-handoff-layouts.md): a console
@@ -2450,6 +2451,10 @@ struct PanelRail: View {
 /// The panel's settings, out of the rail so the sets and layouts get its height: a window over
 /// the panel (the dialogs' frame), three groups, every change applies at once. Esc, ✕, CLOSE or a
 /// click outside close it.
+/// The neon look's settings (design C "console", 2026-12-09): the normal window's sections
+/// (`settingsTab`, so switching looks keeps the section), a path bar on top, the sections and
+/// SYS.LOG on the left, rows as console lines with [■VALUE] options and `// notes`.
+/// Keys: ↑ / ↓ section, ⇥ / ⇧⇥ row, ← / → value, Return the row's action, Esc closes.
 struct PanelSettingsWindow: View {
     @EnvironmentObject var model: Model
     let th: PanelTheme
@@ -2458,200 +2463,476 @@ struct PanelSettingsWindow: View {
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
     @AppStorage("restoreWindows") private var restoreWindows = true
+    @AppStorage("layoutHotkeyMode") private var layoutHotkeyMode = "move"
     @AppStorage("settingsTab") private var settingsTab = "general"
+    @AppStorage("SUEnableAutomaticChecks") private var autoUpdates = true   // Sparkle's own key
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""
+    @AppStorage(Hotkeys.key(.save)) private var keySave = ""                 // these three redraw the
+    @AppStorage(Hotkeys.key(.restore)) private var keyRestore = ""           // lines once a shortcut
+    @AppStorage(Hotkeys.key(.restoreOpen)) private var keyRestoreOpen = ""   // is recorded
+    @AppStorage(PanelKey.theme) private var themeNumber = 1
     @Environment(\.openSettings) private var openSettings
     @ObservedObject private var hotkeys = Hotkeys.shared
-    @AppStorage(PanelKey.theme) private var themeNumber = 1
+    @StateObject private var chosen = PanelLinePick()   // the line picked with ⇥ (no @State: the command line tools lack its macro)
+    @FocusState private var focused: Bool
+
+    private static let sections = ["general", "restore", "shortcuts", "look", "app"]
+
+    /// One console line: options to pick from, a shortcut, a button, or a state.
+    struct Line {
+        enum Kind {
+            case options([String], picked: Int, off: Set<Int> = [], pick: (Int) -> Void)
+            case keys(String?, recording: Bool, record: () -> Void, clear: (() -> Void)?)
+            case button(String, () -> Void)
+            case state(ok: Bool)
+        }
+        let label: String
+        let kind: Kind
+        var note: String?
+        var warn: String?   // in the error color
+        var accent = false  // filled in the match color (Ko-fi)
+        var picks: Bool {   // ⇥ stops here
+            switch kind { case .state: false; default: true }
+        }
+    }
+
+    struct LineGroup { let title: String; let lines: [Line]; var note: String? }
+
+    private var section: String { Self.sections.contains(settingsTab) ? settingsTab : "general" }
 
     var body: some View {
-        let language = appLanguage().isEmpty ? (Bundle.main.preferredLocalizations.first ?? "") : appLanguage()
-        VStack(alignment: .leading, spacing: 0) {
+        let shown = groups(section)
+        let lines = shown.flatMap(\.lines)
+        VStack(spacing: 0) {
+            pathBar
             HStack(spacing: 0) {
-                Text(verbatim: J("設定") + " " + U("Ustawienia")).font(PanelFont.ui(12, .bold)).tracking(1.7)
-                    .padding(.horizontal, 10)
-                Spacer()
-                Button { model.panelSettingsOpen = false } label: {
-                    Text(verbatim: "✕").font(PanelFont.ui(12, .bold)).frame(width: 26, height: 22).contentShape(Rectangle())
+                sidebar
+                Rectangle().fill(th.s).frame(width: 1).mask(PanelDashes())
+                ScrollView {
+                    content(shown)
+                        .padding(EdgeInsets(top: 4, leading: 14, bottom: 10, trailing: 14))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Zamknij")
-                .overlay(alignment: .leading) { Color.black.frame(width: 1.5) }
+                .scrollIndicators(.never)
             }
-            .foregroundStyle(.black)
-            .frame(height: 22)
-            .background(th.s)
-            VStack(alignment: .leading, spacing: 0) {
-                group(J("自動") + " " + U("Automat i przywracanie"))
-                row(U("Przywracanie") + " " + J("復元")) { modes($autoRestore) }
-                row(U("Zapis") + " " + J("保存")) { modes($autoSave) }
-                row(U("Apki spoza układu") + " " + J("外")) {
-                    segment(U("Zostaw") + " " + J("残"), on: outsideApps != "hide") { outsideApps = "leave" }
-                    segment(U("Schowaj") + " " + J("隠"), on: outsideApps == "hide") { outsideApps = "hide" }
-                }
-                note(U("Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy."))
-                row(U("Okna na biurkach") + " " + J("窓")) {
-                    segment(U("Wył"), on: !restoreWindows, enabled: desktopWindowsSupported, width: 44) { restoreWindows = false }
-                    segment(U("Wł"), on: restoreWindows && desktopWindowsSupported, enabled: desktopWindowsSupported, width: 44) { restoreWindows = true }
-                }
-                if !desktopWindowsSupported { note(U("Wymaga macOS 26 lub nowszego.")) }
-                row(U("Metoda") + " " + J("方式")) {
-                    ForEach([("drag", "Przeciąganie"), ("fullscreen", "Pełny ekran"), ("bridge", "Bezpośrednio")], id: \.0) { tag, name in
-                        segment(String(localized: String.LocalizationValue(name)).uppercased(), on: restoreMethod == tag,
-                                enabled: tag != "drag" || dragAvailable) { restoreMethod = tag }
-                    }
-                }
-                if !dragAvailable { note(U("Przeciąganie wymaga Karabiner-Elements") + " · " + U("Brak Karabinera")) }
-                group(J("鍵") + " " + U("Skróty"))
-                HStack(spacing: 6) {
-                    plaque(U("Zapis"), Hotkeys.label(.save))
-                    plaque(U("Przywróć"), Hotkeys.label(.restore))
-                    plaque(U("Z brakującymi"), Hotkeys.label(.restoreOpen))
-                    plaque(U("Układy"), Hotkeys.layoutModifiers().map { $0.label + "1–9" })
-                    Spacer(minLength: 4)
-                    segment(U("Ustaw") + " ↗", on: false) {
-                        settingsTab = "shortcuts"
-                        NSApp.activate(ignoringOtherApps: true)
-                        openSettings()
-                    }
-                }
-                .frame(height: 36)
-                group(J("系") + " " + U("System"))
-                row(U("Język") + " " + J("言語")) {
-                    ForEach(["pl", "en", "es", "zh-Hans"], id: \.self) { lang in
-                        segment(String(lang.prefix(2)).uppercased(), on: language.hasPrefix(lang), enabled: !model.busy, width: 38) { setAppLanguage(lang) }
-                    }
-                }
-                row(U("Wygląd")) {
-                    segment(U("Zwykły"), on: false, width: 80) {   // the settings follow the look: the normal window, same tab
-                        model.panelSettingsOpen = false
-                        UserDefaults.standard.set(false, forKey: PanelKey.on)
-                        settingsTab = "look"
-                        NSApp.activate(ignoringOtherApps: true)
-                        openSettings()
-                    }
-                    segment(U("Neon"), on: true, width: 80) {}
-                }
-                row(U("Motyw")) {
-                    ForEach(1...3, id: \.self) { n in segment("\(n)", on: themeNumber == n, width: 38) { themeNumber = n } }
-                }
-                row(U("Uruchamiaj przy logowaniu") + " " + J("起動")) {
-                    segment(U("Wył"), on: !model.loginItem, width: 44) { model.setLoginItem(false) }
-                    segment(U("Wł"), on: model.loginItem, width: 44) { model.setLoginItem(true) }
-                }
-                status(U("Automat pilnuje monitorów") + " " + J("監視")) {
-                    Text(verbatim: model.trusted ? "OK" : "--").foregroundStyle(model.trusted ? th.k : th.e)
-                }
-                status(U("Uprawnienie Dostępność")) {
-                    if model.trusted {
-                        Text(verbatim: "OK").foregroundStyle(th.k)
-                    } else {
-                        Text(verbatim: U("Brak")).foregroundStyle(th.e)
-                        Button { model.requestAccess() } label: { PanelHot { hot in
-                            Text(verbatim: U("Nadaj") + " ↗").font(PanelFont.ui(12, .bold)).foregroundStyle(.black)
-                                .padding(.horizontal, 9).frame(height: 22)
-                                .background(PanelScanned(color: hot ? th.k : th.e))
-                                .panelBlink(!hot)
-                        } }
-                        .buttonStyle(.plain)
-                    }
-                }
-                row(U("Wsparcie") + " " + J("支援")) {
-                    segment(U("Wesprzyj na Ko-fi") + " ↗", on: false) { NSWorkspace.shared.open(supportURL) }
-                }
-                HStack {
-                    Text(verbatim: U("Esc · zamyka · zmiany działają od razu")).font(PanelFont.mono()).foregroundStyle(th.s)
-                    Spacer()
-                    Button { model.panelSettingsOpen = false } label: { PanelHot { hot in
-                        Text(verbatim: U("Zamknij")).font(PanelFont.ui(12, .bold)).foregroundStyle(hot ? .black : th.t)
-                            .padding(.horizontal, 12).frame(height: 24)
-                            .background(PanelScanned(color: hot ? th.t : .black))
-                            .overlay(Rectangle().strokeBorder(th.t, lineWidth: 1))
-                    } }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-                }
-                .padding(.top, 12)
-            }
-            .padding(EdgeInsets(top: 2, leading: 14, bottom: 10, trailing: 14))
+            footer
         }
-        .frame(width: 560)
+        .frame(width: 760, height: 470)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(th.s, lineWidth: 1))
-        .padding(5)
-        .background(Color.black)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(th.s, lineWidth: 2).shadow(color: th.s.opacity(0.6), radius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(th.s, lineWidth: 1.5).shadow(color: th.s.opacity(0.6), radius: 5))
         .contentShape(Rectangle())
         .onTapGesture {}   // a click inside does not reach the "click outside closes" layer
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onAppear { focused = true }
+        .onKeyPress(phases: .down) { key($0, lines) }
+        .offset(chosen.offset)
     }
 
-    private func group(_ title: String) -> some View {
-        Text(verbatim: title).font(PanelFont.mono()).foregroundStyle(th.s)
-            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-            .overlay(alignment: .bottom) { th.s.frame(height: 1) }
-            .padding(.top, 8)
-    }
+    // MARK: Frame
 
-    private func row<Trailing: View>(_ label: String, @ViewBuilder _ trailing: () -> Trailing) -> some View {
-        HStack(spacing: 0) {
-            Text(verbatim: label).font(PanelFont.ui(13, .semibold)).foregroundStyle(th.t).lineLimit(1).minimumScaleFactor(0.7)
+    private var pathBar: some View {
+        let i = Self.sections.firstIndex(of: section) ?? 0
+        return HStack(spacing: 10) {
+            Text(verbatim: "SPACEDOCK://" + J("設定"))
+            Text(verbatim: "/ 0\(i + 1) " + name(section))
             Spacer(minLength: 8)
-            trailing()
+            Text(verbatim: subtitle(section)).lineLimit(1)
+            Button { model.panelSettingsOpen = false } label: {
+                Text(verbatim: "✕").font(PanelFont.ui(12, .bold)).frame(width: 26, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Zamknij")
+            .overlay(alignment: .leading) { Color.black.frame(width: 1.5) }
         }
-        .frame(height: 32)
+        .font(PanelFont.mono(11, .medium))
+        .foregroundStyle(.black)
+        .padding(.leading, 10)
+        .frame(height: 22)
+        .background(th.s)
+        // The bar moves the box inside the main window (it is a view over the panel, not a window of its own).
+        // shortcut: no clamp to the main window's edges, closing and opening again puts it back in place.
+        .gesture(DragGesture(coordinateSpace: .global)
+            .onChanged { chosen.offset = CGSize(width: chosen.start.width + $0.translation.width, height: chosen.start.height + $0.translation.height) }
+            .onEnded { _ in chosen.start = chosen.offset })
     }
 
-    private func status<Trailing: View>(_ label: String, @ViewBuilder _ trailing: () -> Trailing) -> some View {
-        HStack(spacing: 8) {
-            Text(verbatim: label).foregroundStyle(th.t)
-            Spacer(minLength: 8)
-            trailing()
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(Self.sections.enumerated()), id: \.offset) { i, s in
+                let on = s == section
+                Button { settingsTab = s; chosen.row = nil } label: { PanelHot { hot in
+                    Text(verbatim: (on ? "▶ " : "  ") + "\(i + 1). " + name(s))
+                        .font(PanelFont.mono(12, .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on || hot ? th.k : th.t)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4).frame(height: 22)
+                        .background(on ? th.k.opacity(0.1) : .clear)
+                        .contentShape(Rectangle())
+                } }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer(minLength: 12)
+            Text(verbatim: "SYS.LOG").foregroundStyle(th.s)
+            logLine(String(localized: "automat"), model.trusted ? "OK" : "--", model.trusted)
+            logLine(String(localized: "uprawnienie"), model.trusted ? "OK" : U("Brak"), model.trusted)
+            logLine(String(localized: "wersja"), Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--", true)
         }
-        .font(PanelFont.mono()).lineLimit(1)
-        .frame(height: 26)
+        .font(PanelFont.mono())
+        .padding(10)
+        .frame(width: 180, alignment: .leading)
     }
 
-    private func note(_ text: String) -> some View {
-        Text(verbatim: text).font(PanelFont.mono()).foregroundStyle(th.t)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 4)
-    }
-
-    private func modes(_ auto: Binding<Bool>) -> some View {
+    private func logLine(_ name: String, _ value: String, _ ok: Bool) -> some View {
         HStack(spacing: 0) {
-            segment(U("Ręcznie") + " " + J("手動"), on: !auto.wrappedValue) { auto.wrappedValue = false }
-            segment(U("Auto") + " " + J("自動"), on: auto.wrappedValue) { auto.wrappedValue = true }
-        }
-    }
-
-    /// Picked: filled in the match color; the others framed; unavailable: dashed, struck through.
-    private func segment(_ label: String, on: Bool, enabled: Bool = true, width: CGFloat? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) { PanelHot(enabled: enabled) { hot in
-            Text(verbatim: label).font(PanelFont.ui(12, on ? .bold : .semibold)).strikethrough(!enabled)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on || hot ? .black : enabled ? th.k : th.t)
-                .padding(.horizontal, width == nil ? 9 : 0)
-                .frame(width: width, height: 22)
-                .background(PanelScanned(color: on || hot ? th.k : .black))
-                .overlay(Rectangle().strokeBorder(enabled ? th.k : th.t, style: StrokeStyle(lineWidth: 1, dash: enabled ? [] : [3, 2])))
-                .contentShape(Rectangle())
-        } }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// A shortcut's name and the keys ("--" when none is set).
-    private func plaque(_ name: String, _ keys: String?) -> some View {
-        HStack(spacing: 0) {
-            Text(verbatim: name).font(PanelFont.ui(11, .semibold)).foregroundStyle(th.t).padding(.horizontal, 5)
-            Text(verbatim: keys ?? "--").font(PanelFont.mono()).foregroundStyle(.black).padding(.horizontal, 5)
-                .frame(maxHeight: .infinity).background(th.s)
+            Text(verbatim: "> " + name + " ").foregroundStyle(th.t)
+            Text(verbatim: value).foregroundStyle(ok ? th.k : th.e)
         }
         .lineLimit(1)
-        .frame(height: 20)
-        .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1))
+    }
+
+    private var footer: some View {
+        HStack(spacing: 14) {
+            hint("↑↓", String(localized: "sekcja"))
+            hint("⇥", String(localized: "wiersz"))
+            hint("←→", String(localized: "wartość"))
+            hint("↵", String(localized: "akcja"))
+            Spacer(minLength: 8)
+            hint("ESC", String(localized: "zamknij"))
+        }
+        .font(PanelFont.mono())
+        .padding(.horizontal, 12)
+        .frame(height: 22)
+        .overlay(alignment: .top) { Rectangle().fill(th.s).frame(height: 1).mask(PanelDashes(horizontal: true)) }
+    }
+
+    private func hint(_ keys: String, _ word: String) -> some View {
+        HStack(spacing: 5) {
+            Text(verbatim: keys).foregroundStyle(th.k)
+            Text(verbatim: word).foregroundStyle(th.t)
+        }
+    }
+
+    // MARK: Lines
+
+    private func content(_ groups: [LineGroup]) -> some View {
+        var start = 0
+        let offsets = groups.map { g in defer { start += g.lines.count }; return start }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { gi, g in
+                HStack(spacing: 6) {
+                    Text(verbatim: "┌─ " + g.title.uppercased()).fixedSize()
+                    Rectangle().fill(th.s.opacity(0.6)).frame(height: 1)
+                }
+                .font(PanelFont.mono()).foregroundStyle(th.s)
+                .padding(.top, 10).padding(.bottom, 3)
+                ForEach(Array(g.lines.enumerated()), id: \.offset) { li, line in
+                    lineView(line, index: offsets[gi] + li)
+                }
+                if let note = g.note {
+                    Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).padding(.leading, 12).padding(.top, 2)
+                }
+            }
+        }
+    }
+
+    private func lineView(_ l: Line, index: Int) -> some View {
+        let on = chosen.row == index
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(verbatim: l.label).font(PanelFont.ui(12, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(on ? th.k : th.t)
+                Spacer(minLength: 8)
+                value(l, index: index)
+            }
+            if let note = l.note {
+                Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).fixedSize(horizontal: false, vertical: true)
+            }
+            if let warn = l.warn {
+                Text(verbatim: "!! " + warn).font(PanelFont.mono()).foregroundStyle(th.e).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 5).padding(.leading, 10).padding(.trailing, 4)
+        .background(on ? th.k.opacity(0.08) : .clear)
+        .overlay(alignment: .leading) { (on ? th.k : th.s).frame(width: on ? 2 : 1) }
+    }
+
+    @ViewBuilder private func value(_ l: Line, index: Int) -> some View {
+        switch l.kind {
+        case let .options(options, picked, off, pick):
+            HStack(spacing: 5) {
+                ForEach(Array(options.enumerated()), id: \.offset) { i, option in
+                    let enabled = !off.contains(i)
+                    Button { chosen.row = index; pick(i) } label: { PanelHot(enabled: enabled) { hot in
+                        Text(verbatim: "[" + (i == picked ? "■" : " ") + option + "]")
+                            .strikethrough(!enabled)
+                            .foregroundStyle(i == picked ? .black : !enabled ? th.t.opacity(0.35) : hot ? th.k : th.t)
+                            .padding(.horizontal, 2)
+                            .background(i == picked ? th.k : .clear)
+                    } }
+                    .buttonStyle(.plain)
+                    .disabled(!enabled)
+                    .accessibilityAddTraits(i == picked ? .isSelected : [])
+                }
+            }
+            .font(PanelFont.mono(12, .medium)).lineLimit(1).fixedSize()
+        case let .keys(keys, recording, record, clear):
+            HStack(spacing: 6) {
+                Button { chosen.row = index; record() } label: { PanelHot { hot in
+                    Text(verbatim: "<" + (recording ? String(localized: "Naciśnij skrót…") : keys ?? String(localized: "Bez skrótu")) + ">")
+                        .foregroundStyle(recording || hot ? .black : keys == nil ? th.t : th.k)
+                        .padding(.horizontal, 4)
+                        .background(recording || hot ? th.k : .clear)
+                        .overlay(Rectangle().strokeBorder(th.s, style: StrokeStyle(lineWidth: 1, dash: keys == nil ? [3, 2] : [])))
+                        .panelBlink(recording)
+                } }
+                .buttonStyle(.plain)
+                if let clear {
+                    Button(action: clear) { Text(verbatim: "✕").foregroundStyle(th.s) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Usuń skrót")
+                }
+            }
+            .font(PanelFont.mono(12, .medium)).lineLimit(1).fixedSize()
+        case let .button(title, action):
+            Button { chosen.row = index; action() } label: { PanelHot { hot in
+                Text(verbatim: "{" + title.uppercased() + " ↵}")
+                    .foregroundStyle(hot || l.accent ? .black : th.t)
+                    .padding(.horizontal, l.accent ? 6 : 2)
+                    .padding(.vertical, l.accent ? 2 : 0)
+                    .background(hot ? th.t : l.accent ? th.k : .clear)
+            } }
+            .buttonStyle(.plain)
+            .font(PanelFont.mono(12, .medium)).lineLimit(1).fixedSize()
+        case let .state(ok):
+            Text(verbatim: ok ? "[ OK ]" : "[ " + U("Brak") + " ]").font(PanelFont.mono(12, .medium))
+                .foregroundStyle(ok ? th.k : th.e)
+        }
+    }
+
+    // MARK: Keys
+
+    private func key(_ press: KeyPress, _ lines: [Line]) -> KeyPress.Result {
+        guard hotkeys.recording == nil, !hotkeys.recordingLayouts else { return .ignored }   // its own monitor has the keys
+        switch press.key {
+        case .upArrow, .downArrow:
+            let i = (Self.sections.firstIndex(of: section) ?? 0) + (press.key == .upArrow ? -1 : 1)
+            guard Self.sections.indices.contains(i) else { return .handled }   // the ends stay, like the window's arrows
+            settingsTab = Self.sections[i]
+            chosen.row = nil
+        case .tab:
+            let stops = lines.indices.filter { lines[$0].picks }
+            guard !stops.isEmpty else { return .handled }
+            if press.modifiers.contains(.shift) {
+                chosen.row = stops.last { $0 < (chosen.row ?? Int.max) } ?? stops.last
+            } else {
+                chosen.row = stops.first { $0 > (chosen.row ?? -1) } ?? stops.first
+            }
+        case .leftArrow, .rightArrow:
+            guard let r = chosen.row, lines.indices.contains(r), case let .options(options, picked, off, pick) = lines[r].kind else { return .handled }
+            let step = press.key == .leftArrow ? -1 : 1
+            var n = picked + step
+            while options.indices.contains(n), off.contains(n) { n += step }
+            if options.indices.contains(n) { pick(n) }
+        case .return:
+            guard let r = chosen.row, lines.indices.contains(r) else { return .handled }
+            switch lines[r].kind {
+            case let .keys(_, _, record, _): record()
+            case let .button(_, action): action()
+            default: break
+            }
+        default:
+            return .ignored
+        }
+        return .handled
+    }
+
+    // MARK: Sections
+
+    private func name(_ s: String) -> String {
+        switch s {
+        case "restore": U("Przywracanie")
+        case "shortcuts": U("Skróty")
+        case "look": U("Wygląd")
+        case "app": U("O aplikacji")
+        default: U("Ogólne")
+        }
+    }
+
+    private func subtitle(_ s: String) -> String {
+        switch s {
+        case "restore": U("Jak układam przestrzenie")
+        case "shortcuts": U("Działają z każdej apki")
+        case "look": U("Język i motyw")
+        case "app": "SPACEDOCK " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        default: U("Automat i zapis")
+        }
+    }
+
+    private func groups(_ s: String) -> [LineGroup] {
+        switch s {
+        case "restore": restoreGroups
+        case "shortcuts": shortcutGroups
+        case "look": lookGroups
+        case "app": appGroups
+        default: generalGroups
+        }
+    }
+
+    private func onOff(_ label: String, _ on: Bool, off: Set<Int> = [], note: String? = nil, _ set: @escaping (Bool) -> Void) -> Line {
+        Line(label: label, kind: .options([U("Wył"), U("Wł")], picked: on ? 1 : 0, off: off, pick: { set($0 == 1) }), note: note)
+    }
+
+    private func modes(_ label: String, _ value: Binding<Bool>, note: String) -> Line {
+        Line(label: label, kind: .options([U("Ręcznie"), U("Auto")], picked: value.wrappedValue ? 1 : 0, pick: { value.wrappedValue = $0 == 1 }), note: note)
+    }
+
+    private var generalGroups: [LineGroup] {
+        let state = model.trusted
+            ? Line(label: U("Automat pilnuje monitorów") + " " + J("監視"), kind: .state(ok: true))
+            : Line(label: U("Automat wyłączony") + " " + J("監視"), kind: .button(String(localized: "Nadaj uprawnienie…"), { model.requestAccess() }),
+                   warn: String(localized: "Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni."))
+        return [LineGroup(title: String(localized: "Automat"), lines: [
+            state,
+            modes(U("Przywracanie") + " " + J("復元"), $autoRestore,
+                  note: String(localized: "Automatycznie: po podłączeniu lub odłączeniu monitora. Ręcznie: przycisk Przywróć")),
+            modes(U("Zapis") + " " + J("保存"), $autoSave,
+                  note: String(localized: "Automatycznie: zapisuje zmianę kolejności, gdy stoi 5 s, nigdy tuż po zmianie monitorów")),
+        ])]
+    }
+
+    private var restoreGroups: [LineGroup] {
+        let methods = ["drag", "fullscreen", "bridge"]
+        return [
+            LineGroup(title: String(localized: "Metoda"), lines: [
+                Line(label: U("Metoda") + " " + J("方式"),
+                     kind: .options([U("Przeciąganie"), U("Pełny ekran"), U("Bezpośrednio")], picked: methods.firstIndex(of: restoreMethod) ?? 2,
+                                    off: dragAvailable ? [] : [0], pick: { restoreMethod = methods[$0] }),
+                     note: String(localized: "Przeciąganie: Mission Control i wirtualna mysz Karabinera. Pełny ekran: bez Karabinera, okna na chwilę wychodzą z pełnego ekranu, biurka zostają. Bezpośrednio: prywatna funkcja macOS 26+, bez myszy i Karabinera, ułamek sekundy"),
+                     warn: dragAvailable ? nil : String(localized: "Przeciąganie wymaga Karabiner-Elements")),
+            ]),
+            LineGroup(title: String(localized: "Po przywróceniu"), lines: [
+                Line(label: U("Apki spoza układu") + " " + J("外"),
+                     kind: .options([U("Zostaw"), U("Schowaj")], picked: outsideApps == "hide" ? 1 : 0, pick: { outsideApps = $0 == 1 ? "hide" : "leave" }),
+                     note: String(localized: "Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy.")),
+                onOff(U("Okna na biurkach") + " " + J("窓"), restoreWindows && desktopWindowsSupported, off: desktopWindowsSupported ? [] : [0, 1],
+                      note: desktopWindowsSupported
+                          ? String(localized: "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy.")
+                          : String(localized: "Wymaga macOS 26 lub nowszego.")) { restoreWindows = $0 },
+            ]),
+        ]
+    }
+
+    private func shortcut(_ label: String, _ a: Hotkeys.Action) -> Line {
+        let recording = hotkeys.recording == a
+        var warn: String?
+        if recording, let hint = hotkeys.hint {
+            warn = hint == .needsModifier
+                ? String(localized: "Dodaj ⌘, ⌃ lub ⌥, sam klawisz zabrałby zwykłe pisanie.")
+                : String(localized: "Ten skrót nie dotarł do SpaceDock: zajmuje go macOS (np. ⌃⌘D to Słownik, ⌃⌘Q blokada ekranu) albo inna apka. Wybierz inny, np. z ⌃⌥⌘.")
+        } else if hotkeys.taken.contains(a) {
+            warn = String(localized: "Zajęty przez inną apkę, wybierz inny.")
+        }
+        let keys = Hotkeys.label(a)
+        return Line(label: label,
+                    kind: .keys(keys, recording: recording, record: { recording ? hotkeys.stop() : hotkeys.record(a) },
+                                clear: keys == nil ? nil : { hotkeys.clear(a) }),
+                    note: recording ? String(localized: "Esc: anuluj") : nil, warn: warn)
+    }
+
+    private var shortcutGroups: [LineGroup] {
+        let layouts = Hotkeys.layoutModifiers().map { $0.label + " + 1–9" }
+        var warn: String?
+        if !layoutKeys.isEmpty, Hotkeys.layoutsCommandOnly() {
+            warn = String(localized: "⌘1–9 przełącza karty w przeglądarkach i okna w IntelliJ. SpaceDock przejmie te skróty we wszystkich apkach. Dodaj ⌃ albo ⌥.")
+        } else if hotkeys.layoutsTaken {
+            warn = String(localized: "Część tych skrótów zajmuje inna apka, wybierz inne modyfikatory.")
+        }
+        return [
+            LineGroup(title: String(localized: "Akcje"), lines: [
+                shortcut(U("Zapisz") + " " + J("保存"), .save),
+                shortcut(U("Przywróć") + " " + J("復元"), .restore),
+                shortcut(U("Przywróć z brakującymi"), .restoreOpen),
+            ], note: String(localized: "Działają z każdej apki. Domyślnie bez skrótów.")),
+            LineGroup(title: String(localized: "Układy"), lines: [
+                Line(label: U("Skróty układów") + " " + J("鍵"),
+                     kind: .keys(layouts, recording: hotkeys.recordingLayouts,
+                                 record: { hotkeys.recordingLayouts ? hotkeys.stop() : hotkeys.recordLayouts() },
+                                 clear: layouts == nil ? nil : { UserDefaults.standard.removeObject(forKey: Hotkeys.layoutsKey); hotkeys.stop() }),
+                     note: hotkeys.recordingLayouts
+                         ? String(localized: "Kliknij, przytrzymaj modyfikatory (np. ⌃⌥) i puść. Esc: anuluj, Delete: usuń")
+                         : String(localized: "Numer to pozycja układu na liście obecnego zestawu: ⌃⌥1 pierwszy, ⌃⌥2 drugi. Numer bez układu daje sygnał dźwiękowy."),
+                     warn: warn),
+                Line(label: U("Skrót układu"),
+                     kind: .options([U("Przestawia"), U("Z apkami")], picked: layoutHotkeyMode == "open" ? 1 : 0,
+                                    pick: { layoutHotkeyMode = $0 == 1 ? "open" : "move" }),
+                     note: layoutHotkeyMode == "open" ? String(localized: "przywraca z brakującymi apkami") : String(localized: "tylko przestawia przestrzenie")),
+            ]),
+        ]
+    }
+
+    private var lookGroups: [LineGroup] {
+        let language = appLanguage().isEmpty ? (Bundle.main.preferredLocalizations.first ?? "") : appLanguage()
+        let languages = ["pl", "en", "es", "zh-Hans"]
+        return [LineGroup(title: String(localized: "Wygląd"), lines: [
+            Line(label: U("Język") + " " + J("言語"),
+                 kind: .options(languages.map { String($0.prefix(2)).uppercased() }, picked: languages.firstIndex { language.hasPrefix($0) } ?? -1,
+                                off: model.busy ? [0, 1, 2, 3] : [], pick: { setAppLanguage(languages[$0]) }),
+                 note: String(localized: "Zmiana uruchamia apkę ponownie")),
+            Line(label: U("Wygląd") + " " + J("外観"),
+                 kind: .options([U("Zwykły"), U("Neon")], picked: 1, pick: { i in
+                     guard i == 0 else { return }   // the settings follow the look: the normal window, same section
+                     model.panelSettingsOpen = false
+                     UserDefaults.standard.set(false, forKey: PanelKey.on)
+                     NSApp.activate(ignoringOtherApps: true)
+                     openSettings()
+                 })),
+            Line(label: U("Motyw"), kind: .options(["1", "2", "3"], picked: themeNumber - 1, pick: { themeNumber = $0 + 1 })),
+        ])]
+    }
+
+    private var appGroups: [LineGroup] {
+        var lines = [onOff(U("Uruchamiaj przy logowaniu") + " " + J("起動"), model.loginItem) { model.setLoginItem($0) }]
+        if Updates.controller != nil {
+            lines.append(onOff(U("Sprawdzaj aktualizacje automatycznie") + " " + J("更新"), autoUpdates) { Updates.setAutomaticChecks($0) })
+            lines.append(Line(label: U("Aktualizacje"), kind: .button(String(localized: "Sprawdź teraz"), { Updates.check() })))
+        }
+        lines.append(Line(label: U("Przewodnik"), kind: .button(String(localized: "Pokaż przewodnik"), {
+            model.panelSettingsOpen = false
+            Guide.shared.start(model)
+        }), note: String(localized: "Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku.")))
+        lines.append(Line(label: U("Log"), kind: .button(String(localized: "Pokaż log"), { NSWorkspace.shared.open(logFile) }),
+                          note: String(localized: "Bez tytułów okien, można go dołączyć do zgłoszenia.")))
+        return [
+            LineGroup(title: String(localized: "Apka"), lines: lines),
+            LineGroup(title: String(localized: "Wsparcie"), lines: [
+                Line(label: U("Wesprzyj SpaceDock") + " " + J("支援"), kind: .button(String(localized: "Wesprzyj na Ko-fi"), { NSWorkspace.shared.open(supportURL) }),
+                     note: String(localized: "Apka jest darmowa. Wpłata nic nie odblokowuje."), accent: true),
+            ]),
+        ]
+    }
+}
+
+final class PanelLinePick: ObservableObject {
+    @Published var row: Int?
+    @Published var offset = CGSize.zero   // moved by dragging the path bar
+    var start = CGSize.zero
+}
+
+/// A dashed 1 pt line as a mask (vertical by default), for the console's separators.
+private struct PanelDashes: View {
+    var horizontal = false
+    var body: some View {
+        GeometryReader { g in
+            Path { p in
+                if horizontal { p.move(to: .zero); p.addLine(to: CGPoint(x: g.size.width, y: 0)) }
+                else { p.move(to: .zero); p.addLine(to: CGPoint(x: 0, y: g.size.height)) }
+            }
+            .stroke(style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+        }
     }
 }
 

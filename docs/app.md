@@ -144,10 +144,14 @@ działają tylko na wybranym układzie. Ustalenia i design:
   przywróceniu apki pełnoekranowe spoza wybranego układu wychodzą z pełnego ekranu i są
   minimalizowane. Apek SpaceDock nigdy nie zamyka.
 - **Wygląd Neon:** ustawienia nie siedzą w szynie, tylko w neonowym okienku nad panelem
-  (przycisk w szynie, na czerwono z migającym „!”, gdy brak uprawnienia; design RU-B). Okienko ma
-  też Wygląd i Motyw 1–3. ⌘, i „Ustawienia…” w menu otwierają ustawienia aktualnego wyglądu;
-  zmiana wyglądu przełącza okno ustawień (Neon: okienko w panelu, Zwykły: systemowe na karcie
-  Apka).
+  (przycisk w szynie, na czerwono z migającym „!”, gdy brak uprawnienia). Okienko to konsola
+  (design C, 2026-12-09): pasek ze ścieżką `SPACEDOCK://設定 / 0N SEKCJA`, po lewej te same 5 sekcji
+  co w zwykłych ustawieniach i SYS.LOG (automat, uprawnienie, wersja), wiersze z wartościami
+  `[■AUTO]`, skrótami `<⌃⌘S>` (nagrywane w samym okienku), przyciskami `{POKAŻ ↵}` i opisem po `//`.
+  Klawisze: ↑↓ sekcja, ⇥/⇧⇥ wiersz, ←→ wartość, Return akcja wiersza, Esc zamyka. Sekcja to wspólne
+  `settingsTab`, więc zmiana wyglądu zostaje na tej samej sekcji. ⌘, i „Ustawienia…” w menu
+  otwierają ustawienia aktualnego wyglądu. Zdjęcie: `panel-shot <plik> 1100 700 -shotSettings YES
+  -settingsTab restore`.
 - **Test na kopii zapisów:** `--args -setsFile /ścieżka/kopia.json` (apka pisze tylko do kopii).
 - **Przewodnik** (od 2026-12-08, `Sources/Guide.swift`, projekt i teksty: `docs/przewodnik.md`):
   - dymki `NSPopover` ze strzałką przy prawdziwych elementach okna i Ustawień, po jednym;

@@ -291,3 +291,15 @@
 "Bez tytułów okien, można go dołączyć do zgłoszenia." = "No window titles, so you can attach it to a bug report.";
 "Wesprzyj SpaceDock" = "Support SpaceDock";
 "Apka jest darmowa. Wpłata nic nie odblokowuje." = "The app is free. A tip doesn't unlock anything.";
+
+/* Neon settings (console) */
+"Przestawia" = "Moves";
+"Z apkami" = "With apps";
+"akcja" = "action";
+"automat" = "automation";
+"sekcja" = "section";
+"uprawnienie" = "permission";
+"wartość" = "value";
+"wersja" = "version";
+"wiersz" = "row";
+"zamknij" = "close";

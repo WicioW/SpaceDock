@@ -2,13 +2,6 @@
 
 Otwarte sprawy. Plan wydania jest w [docs/distribution.md](docs/distribution.md). Luźne pomysły bez decyzji: [docs/improvements.md](docs/improvements.md).
 
-## Ustawienia neon z paskiem bocznym (2026-12-09) — następna wersja
-
-Zwykłe ustawienia mają już pasek boczny (Ogólne, Przywracanie, Skróty, Wygląd, O aplikacji). Neon
-dostaje ten sam podział w swoim okienku w panelu: szyna z kanji (自動 復元 鍵 外観 情報), pasek
-tytułu z nazwą sekcji, grupy jak dziś, skróty ustawiane w samym okienku (dziś „Ustaw ↗” otwiera
-zwykłe ustawienia). Makieta z rozmowy 2026-12-09: szyna 150 px, sprawdzić długie nazwy po hiszpańsku.
-
 ## Tłumaczenia README (2026-11-27)
 
 README po polsku, hiszpańsku i chińsku (`README.pl.md` itd., linki między nimi na górze).

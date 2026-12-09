@@ -12,6 +12,7 @@ enum Updates {
             : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     static func check() { controller?.checkForUpdates(nil) }
+    static func setAutomaticChecks(_ on: Bool) { controller?.updater.automaticallyChecksForUpdates = on }
 }
 
 struct CheckForUpdatesButton: View {

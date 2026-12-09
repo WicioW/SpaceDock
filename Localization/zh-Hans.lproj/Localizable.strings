@@ -291,3 +291,15 @@
 "Bez tytułów okien, można go dołączyć do zgłoszenia." = "不含窗口标题，可附在问题报告中。";
 "Wesprzyj SpaceDock" = "支持 SpaceDock";
 "Apka jest darmowa. Wpłata nic nie odblokowuje." = "本应用免费。捐助不会解锁任何功能。";
+
+/* Neon settings (console) */
+"Przestawia" = "仅移动";
+"Z apkami" = "含应用";
+"akcja" = "操作";
+"automat" = "自动功能";
+"sekcja" = "分区";
+"uprawnienie" = "权限";
+"wartość" = "值";
+"wersja" = "版本";
+"wiersz" = "行";
+"zamknij" = "关闭";

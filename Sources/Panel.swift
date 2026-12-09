@@ -2526,7 +2526,7 @@ struct PanelSettingsWindow: View {
                     segment(U("Zwykły"), on: false, width: 80) {   // the settings follow the look: the normal window, same tab
                         model.panelSettingsOpen = false
                         UserDefaults.standard.set(false, forKey: PanelKey.on)
-                        settingsTab = "app"
+                        settingsTab = "look"
                         NSApp.activate(ignoringOtherApps: true)
                         openSettings()
                     }

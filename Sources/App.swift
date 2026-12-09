@@ -1091,13 +1091,28 @@ struct ContentView: View {
 }
 
 struct SettingsPanel: View {
-    private func modePicker(_ value: Binding<Bool>) -> some View {
-        Picker("", selection: value) {
-            Text("Ręcznie").tag(false)
-            Text("Automatycznie").tag(true)
+    /// Sidebar sections; the id is kept in "settingsTab", so the guide and the neon look open one directly.
+    private enum Section: String, CaseIterable, Identifiable {
+        case general, restore, shortcuts, look, app
+        var id: String { rawValue }
+        var name: LocalizedStringKey {
+            switch self {
+            case .general: "Ogólne"
+            case .restore: "Przywracanie"
+            case .shortcuts: "Skróty"
+            case .look: "Wygląd"
+            case .app: "O aplikacji"
+            }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        var icon: String {
+            switch self {
+            case .general: "gearshape"
+            case .restore: "arrow.counterclockwise"
+            case .shortcuts: "keyboard"
+            case .look: "paintpalette"
+            case .app: "info.circle"
+            }
+        }
     }
 
     @EnvironmentObject var model: Model
@@ -1115,201 +1130,236 @@ struct SettingsPanel: View {
     @AppStorage("settingsTab") private var settingsTab = "general"   // the panel look opens "shortcuts" directly
     @Environment(\.openWindow) private var openWindow
 
-    /// Settings window (⌘, or the gear under the sets): three tabs, the sidebar keeps only the
-    /// watcher's state. Grids keep labels in one column, so the switches line up.
+    private var section: Section { Section(rawValue: settingsTab) ?? .general }   // "app" before 0.4.2 still lands
+
+    /// Settings window (⌘, or the gear under the sets): sections in a sidebar, each a grouped form
+    /// with the description under every row, like System Settings.
     var body: some View {
-        TabView(selection: $settingsTab) {
-            tab {
-                watcherState
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Przywracanie")
-                        modePicker($autoRestore)
-                            .guideAnchor(.autoMode)
-                            .help("Automatycznie: po podłączeniu lub odłączeniu monitora. Ręcznie: przycisk Przywróć")
-                    }
-                    GridRow {
-                        Text("Zapis")
-                        modePicker($autoSave)
-                            .help("Automatycznie: zapisuje zmianę kolejności, gdy stoi 5 s, nigdy tuż po zmianie monitorów")
-                    }
-                    GridRow {
-                        Text("Metoda")
-                        Picker("", selection: $restoreMethod) {
-                            Text("Przeciąganie").tag("drag").selectionDisabled(!dragAvailable)
-                            Text("Pełny ekran").tag("fullscreen")
-                            Text("Bezpośrednio").tag("bridge")
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .help("Przeciąganie: Mission Control i wirtualna mysz Karabinera. Pełny ekran: bez Karabinera, okna na chwilę wychodzą z pełnego ekranu, biurka zostają. Bezpośrednio: prywatna funkcja macOS 26+, bez myszy i Karabinera, ułamek sekundy")
-                    }
-                    if !dragAvailable {
-                        GridRow {
-                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                            Text("Przeciąganie wymaga Karabiner-Elements")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    GridRow {
-                        Text("Apki spoza układu")
-                        Picker("", selection: $outsideApps) {
-                            Text("Zostaw").tag("leave")
-                            Text("Schowaj").tag("hide")
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .guideAnchor(.otherApps)
-                    }
-                    GridRow {
-                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        Text("Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy.")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    GridRow {
-                        Text("Okna na biurkach")
-                        Toggle("Przywracaj też okna na biurkach", isOn: $restoreWindows)
-                            .disabled(!desktopWindowsSupported)
-                    }
-                    GridRow {
-                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        Text(desktopWindowsSupported
-                             ? "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy."
-                             : "Wymaga macOS 26 lub nowszego.")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+        NavigationSplitView {
+            List(selection: Binding(get: { section.rawValue }, set: { if let s = $0 { settingsTab = s } })) {
+                ForEach(Section.allCases.filter { $0 != .app }) { sidebarRow($0) }
+                SwiftUI.Section("Apka") { sidebarRow(.app) }
+            }
+            .navigationSplitViewColumnWidth(180)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Form { content }
+                .formStyle(.grouped)
+                .navigationTitle(section.name)
+                .navigationSubtitle(subtitle)
+        }
+        .frame(width: 720, height: 520)
+    }
+
+    private func sidebarRow(_ s: Section) -> some View {
+        HStack {
+            Label(s.name, systemImage: s.icon)
+            if s == .general, !model.trusted {
+                Spacer()
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    .accessibilityLabel("Brak uprawnienia Dostępność")
+            }
+        }
+        .tag(s.rawValue)
+    }
+
+    private var subtitle: Text {
+        switch section {
+        case .general: Text("Automat i zapis")
+        case .restore: Text("Jak układam przestrzenie")
+        case .shortcuts: Text("Działają z każdej apki")
+        case .look: panelUnlocked ? Text("Język i motyw") : Text("Język")
+        case .app: Text(verbatim: "SpaceDock " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch section {
+        case .general: general
+        case .restore: restore
+        case .shortcuts: shortcuts
+        case .look: look
+        case .app: app
+        }
+    }
+
+    @ViewBuilder private var general: some View {
+        SwiftUI.Section("Automat") {
+            if model.trusted {
+                Label {
+                    Text("Automat pilnuje monitorów")
+                    Text("Uprawnienie Dostępność nadane.")
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            } else {
+                LabeledContent {
+                    Button("Nadaj uprawnienie…") { model.requestAccess() }
+                } label: {
+                    Label {
+                        Text("Automat wyłączony")
+                        Text("Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni.")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
             }
-            .tabItem { Label("Ogólne", systemImage: "gearshape") }
-            .tag("general")
+            modePicker($autoRestore) {
+                Text("Przywracanie")
+                Text("Automatycznie: po podłączeniu lub odłączeniu monitora. Ręcznie: przycisk Przywróć")
+            }
+            .guideAnchor(.autoMode)
+            modePicker($autoSave) {
+                Text("Zapis")
+                Text("Automatycznie: zapisuje zmianę kolejności, gdy stoi 5 s, nigdy tuż po zmianie monitorów")
+            }
+        }
+    }
 
-            tab {
-                Text("Działają z każdej apki. Domyślnie bez skrótów.").foregroundStyle(.secondary)
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Skrót: zapis")
-                        ShortcutField(.save)
-                    }
-                    GridRow {
-                        Text("Skrót: przywróć")
-                        ShortcutField(.restore)
-                    }
-                    GridRow {
-                        Text("Skrót: przywróć z brakującymi")
-                        ShortcutField(.restoreOpen)
-                    }
-                }
-                .guideAnchor(.shortcuts)
-                Divider()
-                Text("Układy").font(.headline)
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Skróty układów")
-                        LayoutModifierField()
-                    }
-                    GridRow(alignment: .top) {
-                        Text("Skrót układu")
-                        Picker("", selection: $layoutHotkeyMode) {
-                            Text("tylko przestawia przestrzenie").tag("move")
-                            Text("przywraca z brakującymi apkami").tag("open")
-                        }
-                        .pickerStyle(.radioGroup)
-                        .labelsHidden()
-                    }
-                }
+    @ViewBuilder private var restore: some View {
+        SwiftUI.Section("Metoda") {
+            Picker(selection: $restoreMethod) {
+                Text("Przeciąganie").tag("drag").selectionDisabled(!dragAvailable)
+                Text("Pełny ekran").tag("fullscreen")
+                Text("Bezpośrednio").tag("bridge")
+            } label: {
+                Text("Metoda")
+                Text("Przeciąganie: Mission Control i wirtualna mysz Karabinera. Pełny ekran: bez Karabinera, okna na chwilę wychodzą z pełnego ekranu, biurka zostają. Bezpośrednio: prywatna funkcja macOS 26+, bez myszy i Karabinera, ułamek sekundy")
+                if !dragAvailable { Text("Przeciąganie wymaga Karabiner-Elements") }
+            }
+            .pickerStyle(.segmented)
+        }
+        SwiftUI.Section("Po przywróceniu") {
+            Picker(selection: $outsideApps) {
+                Text("Zostaw").tag("leave")
+                Text("Schowaj").tag("hide")
+            } label: {
+                Text("Apki spoza układu")
+                Text("Schowaj: przy każdym przywróceniu apki pełnoekranowe spoza układu wychodzą z pełnego ekranu i są minimalizowane. Automat schowa też świeżo otwartą, niezapisaną apkę. Apek nigdy nie zamykamy.")
+            }
+            .pickerStyle(.segmented)
+            .fixedSize(horizontal: false, vertical: true)
+            .guideAnchor(.otherApps)
+            Toggle(isOn: $restoreWindows) {
+                Text("Okna na biurkach")
+                Text(desktopWindowsSupported
+                     ? "Zwykłe okna wracają na swoje biurko, monitor i miejsce. Okien spoza zapisu nie ruszamy."
+                     : "Wymaga macOS 26 lub nowszego.")
+            }
+            .disabled(!desktopWindowsSupported)
+        }
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        SwiftUI.Section {
+            LabeledContent("Zapisz") { ShortcutField(.save) }
+            LabeledContent("Przywróć") { ShortcutField(.restore) }
+            LabeledContent("Przywróć z brakującymi") { ShortcutField(.restoreOpen) }
+        } header: {
+            Text("Akcje")
+        } footer: {
+            Text("Działają z każdej apki. Domyślnie bez skrótów.").font(.caption).foregroundStyle(.secondary)
+        }
+        SwiftUI.Section("Układy") {
+            LabeledContent {
+                LayoutModifierField().guideAnchor(.shortcuts)   // the bubble opens under it, the shortcuts above stay visible
+            } label: {
+                Text("Skróty układów")
                 Text("Numer to pozycja układu na liście obecnego zestawu: ⌃⌥1 pierwszy, ⌃⌥2 drugi. Numer bez układu daje sygnał dźwiękowy.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if !layoutKeys.isEmpty, Hotkeys.layoutsCommandOnly() {
-                    Label("⌘1–9 przełącza karty w przeglądarkach i okna w IntelliJ. SpaceDock przejmie te skróty we wszystkich apkach. Dodaj ⌃ albo ⌥.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if hotkeys.layoutsTaken {
-                    Text("Część tych skrótów zajmuje inna apka, wybierz inne modyfikatory.").font(.caption).foregroundStyle(.orange)
-                }
             }
-            .tabItem { Label("Skróty", systemImage: "keyboard") }
-            .tag("shortcuts")
+            Picker("Skrót układu", selection: $layoutHotkeyMode) {
+                Text("tylko przestawia przestrzenie").tag("move")
+                Text("przywraca z brakującymi apkami").tag("open")
+            }
+            if !layoutKeys.isEmpty, Hotkeys.layoutsCommandOnly() {
+                Label("⌘1–9 przełącza karty w przeglądarkach i okna w IntelliJ. SpaceDock przejmie te skróty we wszystkich apkach. Dodaj ⌃ albo ⌥.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+            if hotkeys.layoutsTaken {
+                Text("Część tych skrótów zajmuje inna apka, wybierz inne modyfikatory.").foregroundStyle(.orange)
+            }
+        }
+    }
 
-            tab {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Język")
-                        Picker("", selection: Binding(get: appLanguage, set: setAppLanguage)) {
-                            Text("Jak w systemie").tag("")
-                            Divider()
-                            Text(verbatim: "Polski").tag("pl")
-                            Text(verbatim: "English").tag("en")
-                            Text(verbatim: "Español").tag("es")
-                            Text(verbatim: "中文（简体）").tag("zh-Hans")
-                        }
-                        .labelsHidden()
-                        .disabled(model.busy)
-                        .help("Zmiana uruchamia apkę ponownie")
-                    }
-                    if panelUnlocked {   // the hidden look, once the shuttle has been clicked 10 times
-                        GridRow {
-                            Text("Wygląd")
-                            Picker("", selection: Binding(get: { panelOn }, set: { on in
-                                panelOn = on
-                                guard on else { return }   // the settings follow the look: the neon window in the main one
-                                NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }?.close()
-                                openWindow(id: "main")
-                                model.panelSettingsOpen = true
-                            })) {
-                                Text("Zwykły").tag(false)
-                                Text("Neon").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                        }
-                        GridRow {
-                            Text("Motyw")
-                            Picker("", selection: $panelTheme) {
-                                ForEach(1...3, id: \.self) { Text(verbatim: "\($0)").tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .disabled(!panelOn)
-                        }
-                    }
+    @ViewBuilder private var look: some View {
+        SwiftUI.Section("Wygląd") {
+            Picker(selection: Binding(get: appLanguage, set: setAppLanguage)) {
+                Text("Jak w systemie").tag("")
+                Divider()
+                Text(verbatim: "Polski").tag("pl")
+                Text(verbatim: "English").tag("en")
+                Text(verbatim: "Español").tag("es")
+                Text(verbatim: "中文（简体）").tag("zh-Hans")
+            } label: {
+                Text("Język")
+                Text("Zmiana uruchamia apkę ponownie")
+            }
+            .disabled(model.busy)
+            if panelUnlocked {   // the hidden look, once the shuttle has been clicked 10 times
+                Picker("Wygląd", selection: Binding(get: { panelOn }, set: { on in
+                    panelOn = on
+                    guard on else { return }   // the settings follow the look: the neon window in the main one
+                    NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }?.close()
+                    openWindow(id: "main")
+                    model.panelSettingsOpen = true
+                })) {
+                    Text("Zwykły").tag(false)
+                    Text("Neon").tag(true)
                 }
-                Toggle("Uruchamiaj przy logowaniu", isOn: Binding(get: { model.loginItem }, set: { model.setLoginItem($0) }))
-                AutoUpdateToggle()
+                .pickerStyle(.segmented)
+                Picker("Motyw", selection: $panelTheme) {
+                    ForEach(1...3, id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!panelOn)
+            }
+        }
+    }
+
+    @ViewBuilder private var app: some View {
+        SwiftUI.Section("Apka") {
+            Toggle("Uruchamiaj przy logowaniu", isOn: Binding(get: { model.loginItem }, set: { model.setLoginItem($0) }))
+            AutoUpdateToggle()
+            LabeledContent("Aktualizacje") {
+                Button("Sprawdź teraz") { Updates.check() }.disabled(Updates.controller == nil)
+            }
+            LabeledContent {
                 Button("Pokaż przewodnik") {
                     NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }?.close()
                     Guide.shared.start(model)
                 }
-                Divider()
+            } label: {
+                Text("Przewodnik")
+                Text("Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku.")
+            }
+            LabeledContent {
+                Button("Pokaż log") { NSWorkspace.shared.open(logFile) }
+            } label: {
+                Text("Log")
+                Text("Bez tytułów okien, można go dołączyć do zgłoszenia.")
+            }
+        }
+        SwiftUI.Section("Wsparcie") {
+            LabeledContent {
                 Button { NSWorkspace.shared.open(supportURL) } label: {
                     Label("Wesprzyj na Ko-fi", systemImage: "cup.and.saucer.fill")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Color(red: 1, green: 0.37, blue: 0.36))   // Ko-fi's coral
                 .guideAnchor(.kofi)
+            } label: {
+                Text("Wesprzyj SpaceDock")
+                Text("Apka jest darmowa. Wpłata nic nie odblokowuje.")
             }
-            .tabItem { Label("Apka", systemImage: "macwindow") }
-            .tag("app")
         }
-        .font(.callout)
-        .frame(width: 460)
     }
 
-    private func tab(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) { content() }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder private var watcherState: some View {
-        if model.trusted {
-            Label("Automat pilnuje monitorów", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        } else {
-            Label("Automat wyłączony: brak uprawnienia Dostępność", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Button("Nadaj uprawnienie…") { model.requestAccess() }
-        }
+    private func modePicker(_ value: Binding<Bool>, @ViewBuilder label: () -> some View) -> some View {
+        Picker(selection: value) {
+            Text("Ręcznie").tag(false)
+            Text("Automatycznie").tag(true)
+        } label: { label() }
+        .pickerStyle(.segmented)
     }
 }
 

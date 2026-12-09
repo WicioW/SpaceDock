@@ -270,3 +270,24 @@
 "Przywracaj" = "Restore";
 "Zapisuj" = "Save";
 
+/* Settings window with a sidebar */
+"O aplikacji" = "About";
+"Brak uprawnienia Dostępność" = "No Accessibility permission";
+"Automat i zapis" = "Automation and saving";
+"Jak układam przestrzenie" = "How Spaces are put back";
+"Działają z każdej apki" = "Work from any app";
+"Język i motyw" = "Language and theme";
+"Automat" = "Automation";
+"Uprawnienie Dostępność nadane." = "Accessibility permission granted.";
+"Automat wyłączony" = "Automation off";
+"Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni." = "Without the Accessibility permission SpaceDock can't move Spaces.";
+"Po przywróceniu" = "After restoring";
+"Akcje" = "Actions";
+"Aktualizacje" = "Updates";
+"Sprawdź teraz" = "Check Now";
+"Przewodnik" = "Guide";
+"Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku." = "The window, sets, saving, restoring and settings, step by step.";
+"Log" = "Log";
+"Bez tytułów okien, można go dołączyć do zgłoszenia." = "No window titles, so you can attach it to a bug report.";
+"Wesprzyj SpaceDock" = "Support SpaceDock";
+"Apka jest darmowa. Wpłata nic nie odblokowuje." = "The app is free. A tip doesn't unlock anything.";

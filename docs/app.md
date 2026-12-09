@@ -62,10 +62,14 @@ tools/make-app.sh && open ~/Applications/SpaceDock.app
 ```
 Apka nazywa się **SpaceDock**. Instaluje `~/Applications/SpaceDock.app` (identyfikator `io.github.wiciow.spacedock`; do 2026-11-18 był `local.spaces-layout`: ustawienia apka przenosi sama przy pierwszym starcie, zgodę Dostępność i start przy logowaniu trzeba nadać od nowa). W apce działa automat (to samo co `watch`, więc `watch`
 w iTerm trzeba wyłączyć). Ustawienia są w osobnym oknie (⌘, albo koło zębate pod zestawami; w
-pasku zostaje tylko stan automatu): **Ogólne** = przywracanie Automatycznie (po zmianie monitorów) /
-Ręcznie (przycisk „Przywróć”), zapis Ręcznie / Automatycznie, metoda; **Skróty** = globalne skróty zapisu, przywracania i przywracania z otwieraniem zamkniętych apek
-(`Sources/Hotkeys.swift`, domyślnie brak); **Apka** = język, wygląd, start
-przy logowaniu, aktualizacje. Kafelek obecnego zestawu: klik zaznacza go pierścieniem, dwuklik przenosi na
+pasku zostaje tylko stan automatu), z paskiem bocznym jak Ustawienia systemowe (od 2026-12-09, zwykły wygląd;
+`SettingsPanel`, sekcja w `settingsTab`): **Ogólne** = stan automatu z „Nadaj uprawnienie…”, przywracanie
+Automatycznie (po zmianie monitorów) / Ręcznie (przycisk „Przywróć”), zapis Ręcznie / Automatycznie;
+**Przywracanie** = metoda, apki spoza układu, okna na biurkach; **Skróty** = globalne skróty zapisu,
+przywracania i przywracania z otwieraniem zamkniętych apek (`Sources/Hotkeys.swift`, domyślnie brak)
+oraz skróty układów; **Wygląd** = język (i Wygląd, Motyw po odblokowaniu neon); **O aplikacji** = start
+przy logowaniu, aktualizacje („Sprawdź teraz”), przewodnik, log, Ko-fi. Każdy wiersz ma opis pod
+spodem (`Form` `.grouped`). Neon ma dalej własne okienko w panelu (pasek boczny dla neon: następna wersja). Kafelek obecnego zestawu: klik zaznacza go pierścieniem, dwuklik przenosi na
 tę przestrzeń (podniesienie okna przez SkyLight + AX, `goTo`), ↗ na czerwonym kafelku otwiera zamkniętą apkę.
 „Przywróć z brakującymi” najpierw otwiera zamknięte apki z zapisu i zostaje na nich (bez powrotu). Apka startuje jak po zwykłym uruchomieniu: stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca. Podczas układania na
 każdym ekranie jest czerwony komunikat „Układam przestrzenie… nie ruszaj myszy”. Log:
@@ -136,7 +140,7 @@ działają tylko na wybranym układzie. Ustalenia i design:
   układu są nie na miejscu, brakuje ich albo nie są na pełnym ekranie, pokazuje na 2,5 s
   „Nie wszystko się ułożyło · Różnice: N” (pomarańczowy, w Neon czerwony 偏差). Apki spoza układu
   się nie liczą. Test: `-bannerTest result`.
-- **Apki spoza układu** (Ustawienia → Ogólne): „Zostaw” (domyślnie) albo „Schowaj”: po każdym
+- **Apki spoza układu** (Ustawienia → Przywracanie): „Zostaw” (domyślnie) albo „Schowaj”: po każdym
   przywróceniu apki pełnoekranowe spoza wybranego układu wychodzą z pełnego ekranu i są
   minimalizowane. Apek SpaceDock nigdy nie zamyka.
 - **Wygląd Neon:** ustawienia nie siedzą w szynie, tylko w neonowym okienku nad panelem
@@ -150,7 +154,7 @@ działają tylko na wybranym układzie. Ustalenia i design:
   - 10 kroków, „Pomiń przewodnik” (Esc) na każdym, Wstecz i Dalej (Return), na końcu Ko-fi;
   - pokazuje się sam raz, przy pierwszym uruchomieniu bez zapisów (`guideShown`); po aktualizacji
     się nie pokazuje;
-  - ponownie: menu w pasku i menu Pomoc („Jak używać SpaceDock…”), Ustawienia → Apka;
+  - ponownie: menu w pasku i menu Pomoc („Jak używać SpaceDock…”), Ustawienia → O aplikacji;
   - na czas przewodnika wygląd zwykły, neon wraca po nim.
   - Test: `--args -guideStep N` pokazuje krok N. `--args -guideShot <folder>` przechodzi wszystkie
     kroki, zapisuje `step-N.png` (okno z dymkiem, własne okna apki, bez uprawnienia do nagrywania

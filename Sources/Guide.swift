@@ -38,7 +38,7 @@ final class Guide {
         let anchor: GuideAnchor
         let title: LocalizedStringKey
         let text: LocalizedStringKey
-        var settingsTab: String? = nil   // a step in the Settings window, on this tab
+        var settingsTab: String? = nil   // a step in the Settings window, in this sidebar section
         var edge: NSRectEdge = .maxX
     }
 
@@ -64,13 +64,13 @@ final class Guide {
              settingsTab: "general"),
         Step(anchor: .otherApps, title: "Inne apki i okna",
              text: "„Schowaj” minimalizuje apki pełnoekranowe spoza układu, nigdy ich nie zamykamy. „Okna na biurkach” przywraca też zwykłe okna (macOS 26+).",
-             settingsTab: "general"),
+             settingsTab: "restore"),
         Step(anchor: .shortcuts, title: "Skróty klawiszowe",
              text: "Ustaw skróty do zapisu i przywracania. Skróty układów, np. ⌃⌥1 i ⌃⌥2, przełączają pierwszy i drugi układ. Działają z każdej apki. Domyślnie żadnego skrótu nie ma.",
-             settingsTab: "shortcuts"),
+             settingsTab: "shortcuts", edge: .minY),
         Step(anchor: .kofi, title: "To wszystko",
              text: "SpaceDock jest darmowy. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój na Ko-fi. Przewodnik otworzysz znowu z menu w pasku: „Jak używać SpaceDock…”.",
-             settingsTab: "app"),
+             settingsTab: "app", edge: .minY),
     ]
 
     var anchors: [GuideAnchor: WeakView] = [:]

@@ -31,13 +31,13 @@ Research mówi: 3–4 kroki kończy ok. 72–74% osób, 7 i więcej tylko 16%. D
 - **Ponowne otwarcie** z trzech miejsc:
   - menu ikony w pasku: „Jak używać SpaceDock…”, nad „Ustawienia…”;
   - menu Pomoc apki;
-  - Ustawienia → Apka → „Pokaż przewodnik”.
+  - Ustawienia → O aplikacji → „Pokaż przewodnik”.
 - **Krok bez sensu jest pomijany**. Na przykład krok 2, gdy uprawnienie już jest. Licznik wtedy liczy tylko pokazane kroki: „1 z 9”.
 - Zastępuje „Pierwsze kroki”? **Nie.** `FirstSteps` zostaje jako stała lista w pustym oknie, a przewodnik pokazuje na nią strzałką w krokach 2 i 5.
 
 ### Kroki
 
-| # | Strzałka przy | Okno, karta | Kiedy | Przejście dalej |
+| # | Strzałka przy | Okno, sekcja | Kiedy | Przejście dalej |
 |---|---|---|---|---|
 | 1 | tytuł „SpaceDock” w pasku tytułu | główne | zawsze | Pokaż / Nie teraz |
 | 2 | „Nadaj uprawnienie…” (`FirstSteps` albo `SidebarStatus`) | główne | tylko bez uprawnienia | samo po nadaniu, albo Dalej |
@@ -46,9 +46,9 @@ Research mówi: 3–4 kroki kończy ok. 72–74% osób, 7 i więcej tylko 16%. D
 | 5 | „Zapisz” (albo „Zapisz obecny układ” w `FirstSteps`) | główne | zawsze | samo po zapisie, albo Dalej |
 | 6 | „Przywróć” | główne | zawsze | Dalej (otwiera Ustawienia) |
 | 7 | wiersze „Przywracanie” i „Zapis” | Ustawienia → Ogólne | zawsze | Dalej |
-| 8 | wiersze „Apki spoza układu” i „Okna na biurkach” | Ustawienia → Ogólne | zawsze | Dalej |
-| 9 | skróty: zapis, przywróć, układy | Ustawienia → Skróty | zawsze | Dalej |
-| 10 | „Wesprzyj na Ko-fi” | Ustawienia → Apka | zawsze | Wesprzyj na Ko-fi / Gotowe |
+| 8 | wiersze „Apki spoza układu” i „Okna na biurkach” | Ustawienia → Przywracanie | zawsze | Dalej |
+| 9 | skróty układów (dymek pod nimi, skróty akcji nad nim widać) | Ustawienia → Skróty | zawsze | Dalej |
+| 10 | „Wesprzyj na Ko-fi” (dymek pod przyciskiem) | Ustawienia → O aplikacji | zawsze | Wesprzyj na Ko-fi / Gotowe |
 
 Krok 10 ma dwa przyciski:
 - „Wesprzyj na Ko-fi” otwiera stronę Ko-fi i kończy przewodnik;
@@ -125,7 +125,7 @@ Każdy tekst ma 1–2 zdania i najwyżej ok. 200 znaków. Nazwy przycisków są 
 - **ES:** **Manual o automático.** Guardado: automático cuando el orden no cambia durante 5 s, o a mano con Guardar. Restauración: automática al cambiar las pantallas, o a mano con Restaurar.
 - **zh-Hans:** **手动或自动。** 保存：顺序保持 5 秒不变后自动保存，或手动点按“保存”。恢复：显示器变化后自动恢复，或手动点按“恢复”。
 
-### 8. Inne apki i okna (Ustawienia → Ogólne)
+### 8. Inne apki i okna (Ustawienia → Przywracanie)
 
 - **PL:** **Inne apki i okna.** „Schowaj” minimalizuje apki pełnoekranowe spoza układu, nigdy ich nie zamykamy. „Okna na biurkach” przywraca też zwykłe okna (macOS 26+).
 - **EN:** **Other apps and windows.** Hide minimizes full-screen apps that aren't in the layout; we never quit them. Desktop windows also puts regular windows back (macOS 26+).
@@ -139,7 +139,7 @@ Każdy tekst ma 1–2 zdania i najwyżej ok. 200 znaków. Nazwy przycisków są 
 - **ES:** **Atajos de teclado.** Define atajos para guardar y restaurar. Los atajos de diseños, como ⌃⌥1 y ⌃⌥2, cambian al primer y al segundo diseño. Funcionan desde cualquier app. Por omisión no hay ninguno.
 - **zh-Hans:** **键盘快捷键。** 可设置保存和恢复的快捷键。布局快捷键（如 ⌃⌥1 和 ⌃⌥2）可切换到第一个和第二个布局，在任何应用中都有效。默认未设置任何快捷键。
 
-### 10. Wesprzyj na Ko-fi (Ustawienia → Apka) (nowy)
+### 10. Wesprzyj na Ko-fi (Ustawienia → O aplikacji) (nowy)
 
 - **PL:** **To wszystko.** SpaceDock jest darmowy. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój na Ko-fi. Przewodnik otworzysz znowu z menu w pasku: „Jak używać SpaceDock…”.
 - **EN:** **That's it.** SpaceDock is free. If it saves you time, you can support its development on Ko-fi. To see this guide again, choose How to Use SpaceDock… in the menu bar menu.
@@ -158,7 +158,7 @@ Każdy tekst ma 1–2 zdania i najwyżej ok. 200 znaków. Nazwy przycisków są 
 - Szerokość dymku 340 pt. Rząd przycisków w `ViewThatFits`: gdy „Omitir guía · Atrás · Siguiente” się nie mieści, link „Pomiń” schodzi wiersz niżej.
 - Krok 2 reaguje na `model.trusted` (już odświeżane w `Model`). Krok 5 reaguje na pierwszy zapis w `model.saved`.
 - Kroki 7–10:
-  - otwierają okno Ustawień (`openSettings`) i ustawiają `settingsTab` (`general`, `shortcuts`, `app`);
+  - otwierają okno Ustawień (`openSettings`) i ustawiają `settingsTab`, czyli sekcję paska bocznego (`general`, `restore`, `shortcuts`, `app`; jest też `look`);
   - po 0,15 s, gdy okno się ułoży, pokazują dymek przy oknie Ustawień;
   - strzałka z boku (`.maxX`), żeby dymek nie zasłaniał przełącznika.
 - Krok 4: „Zapisz jako nowy…” widać tylko pod obecnym zestawem, więc przewodnik rozwija ten zestaw (`model.expanded`).

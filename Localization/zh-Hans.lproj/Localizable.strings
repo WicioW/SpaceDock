@@ -270,3 +270,24 @@
 "Przywracaj" = "恢复";
 "Zapisuj" = "保存";
 
+/* Settings window with a sidebar */
+"O aplikacji" = "关于";
+"Brak uprawnienia Dostępność" = "缺少辅助功能权限";
+"Automat i zapis" = "自动功能与保存";
+"Jak układam przestrzenie" = "如何恢复空间";
+"Działają z każdej apki" = "在任何应用中都可用";
+"Język i motyw" = "语言与主题";
+"Automat" = "自动功能";
+"Uprawnienie Dostępność nadane." = "已授予辅助功能权限。";
+"Automat wyłączony" = "自动功能已关闭";
+"Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni." = "没有辅助功能权限，SpaceDock 无法移动空间。";
+"Po przywróceniu" = "恢复之后";
+"Akcje" = "操作";
+"Aktualizacje" = "更新";
+"Sprawdź teraz" = "立即检查";
+"Przewodnik" = "指南";
+"Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku." = "逐步介绍窗口、显示器组合、保存、恢复和设置。";
+"Log" = "日志";
+"Bez tytułów okien, można go dołączyć do zgłoszenia." = "不含窗口标题，可附在问题报告中。";
+"Wesprzyj SpaceDock" = "支持 SpaceDock";
+"Apka jest darmowa. Wpłata nic nie odblokowuje." = "本应用免费。捐助不会解锁任何功能。";

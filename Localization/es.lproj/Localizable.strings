@@ -270,3 +270,24 @@
 "Przywracaj" = "Restaurar";
 "Zapisuj" = "Guardar";
 
+/* Settings window with a sidebar */
+"O aplikacji" = "Acerca de";
+"Brak uprawnienia Dostępność" = "Falta el permiso de Accesibilidad";
+"Automat i zapis" = "Automatización y guardado";
+"Jak układam przestrzenie" = "Cómo se recolocan los espacios";
+"Działają z każdej apki" = "Funcionan desde cualquier app";
+"Język i motyw" = "Idioma y tema";
+"Automat" = "Automatización";
+"Uprawnienie Dostępność nadane." = "Permiso de Accesibilidad concedido.";
+"Automat wyłączony" = "Automatización desactivada";
+"Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni." = "Sin el permiso de Accesibilidad, SpaceDock no puede mover los espacios.";
+"Po przywróceniu" = "Después de restaurar";
+"Akcje" = "Acciones";
+"Aktualizacje" = "Actualizaciones";
+"Sprawdź teraz" = "Buscar ahora";
+"Przewodnik" = "Guía";
+"Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku." = "La ventana, los conjuntos, guardar, restaurar y los ajustes, paso a paso.";
+"Log" = "Registro";
+"Bez tytułów okien, można go dołączyć do zgłoszenia." = "Sin títulos de ventanas, puedes adjuntarlo a un informe de error.";
+"Wesprzyj SpaceDock" = "Apoya SpaceDock";
+"Apka jest darmowa. Wpłata nic nie odblokowuje." = "La app es gratuita. Un aporte no desbloquea nada.";

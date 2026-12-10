@@ -207,6 +207,12 @@ nowa wersja”. Sparkle sprawdza podpis EdDSA pliku i podpis kodu, podmienia apk
 od nowa; zgoda Dostępność zostaje (ten sam certyfikat), Gatekeeper nie pyta (brak kwarantanny).
 Sprawdzone lokalnie 2026-11-22: 0.1.0 → 0.1.1 z `localhost`.
 
+Znaleziona wersja zostaje w `updateAvailable` (UserDefaults, `UpdateNotice` w `Sources/Updates.swift`).
+Dopóki jest nowsza od uruchomionej, ikona na pasku menu jest niebieska, a w menu zamiast
+„Sprawdź aktualizacje…” stoi „Zainstaluj wersję X…”. Kasuje ją sprawdzenie bez wyniku i „Pomiń
+tę wersję”; po instalacji przestaje być nowsza. Podgląd bez aktualizacji:
+`open ~/Applications/SpaceDock.app --args -updateAvailable 9.9`.
+
 - **Klucz EdDSA** (raz, 2026-11-22): narzędzia Sparkle 2.10.1 w `.build/sparkle-tools`
   (`Sparkle-2.10.1.tar.xz` z wydania sparkle-project/Sparkle, rozpakowany).
   `generate_keys --account spacedock` zapisuje klucz prywatny w pęku kluczy, publiczny idzie do

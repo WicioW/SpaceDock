@@ -7,18 +7,79 @@ import SwiftUI
 /// so the Accessibility grant stays. Feed and key come from Info.plist (tools/make-app.sh); without
 /// them (`swift run`, CLI commands) there is no updater.
 enum Updates {
+    static let notice = UpdateNotice()
     static let controller: SPUStandardUpdaterController? =
         Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") == nil ? nil
-            : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: notice, userDriverDelegate: nil)
+
+    /// The version a check found, if it is newer than this one (after installing it, it is not).
+    static func newer(_ found: String) -> String? {
+        guard !found.isEmpty, let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              SUStandardVersionComparator.default.compareVersion(current, toVersion: found) == .orderedAscending else { return nil }
+        return found
+    }
 
     static func check() { controller?.checkForUpdates(nil) }
     static func setAutomaticChecks(_ on: Bool) { controller?.updater.automaticallyChecksForUpdates = on }
 }
 
-struct CheckForUpdatesButton: View {
+/// A newer version found by a check, kept in defaults (`updateAvailable`) so the blue menu bar icon
+/// survives a restart. Cleared when a check finds nothing or the user skips that version.
+/// `-updateAvailable 9.9` shows it without a real update.
+final class UpdateNotice: NSObject, SPUUpdaterDelegate {
+    static let key = "updateAvailable"
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        UserDefaults.standard.set(item.displayVersionString, forKey: Self.key)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        UserDefaults.standard.removeObject(forKey: Self.key)
+    }
+
+    func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate item: SUAppcastItem, state: SPUUserUpdateState) {
+        if choice == .skip { UserDefaults.standard.removeObject(forKey: Self.key) }
+    }
+}
+
+/// The menu bar icon, blue while a newer version waits.
+struct MenuBarIcon: View {
+    @AppStorage(UpdateNotice.key) private var found = ""
+
     var body: some View {
-        Button { Updates.check() } label: { Label("Sprawdź aktualizacje…", systemImage: "arrow.triangle.2.circlepath") }
-            .disabled(Updates.controller == nil)
+        let newer = Updates.newer(found) != nil
+        // The "Template" suffix makes AppKit treat it as a template image (recolored for the bar).
+        // Outside the bundle (swift run) there is no resource, so fall back to a system symbol.
+        let icon = NSImage(named: "MenuBarIconTemplate") ?? NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: nil)!
+        Image(nsImage: newer ? Self.tinted(icon, .systemBlue) : icon)
+            .accessibilityLabel(newer ? String(localized: "SpaceDock, dostępna aktualizacja") : "SpaceDock")
+    }
+
+    /// A copy in one color, not a template, so the bar keeps the color.
+    private static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
+        let out = NSImage(size: image.size, flipped: false) { r in
+            image.draw(in: r)
+            color.set()
+            r.fill(using: .sourceAtop)
+            return true
+        }
+        out.isTemplate = false
+        return out
+    }
+}
+
+struct CheckForUpdatesButton: View {
+    @AppStorage(UpdateNotice.key) private var found = ""
+
+    var body: some View {
+        Button { Updates.check() } label: {
+            if let v = Updates.newer(found) {
+                Label(String(localized: "Zainstaluj wersję \(v)…"), systemImage: "arrow.down.circle")
+            } else {
+                Label("Sprawdź aktualizacje…", systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+        .disabled(Updates.controller == nil)
     }
 }
 

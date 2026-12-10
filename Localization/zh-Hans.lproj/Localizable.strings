@@ -303,3 +303,7 @@
 "wersja" = "版本";
 "wiersz" = "行";
 "zamknij" = "关闭";
+
+/* Update waiting: blue menu bar icon */
+"SpaceDock, dostępna aktualizacja" = "SpaceDock，有可用更新";
+"Zainstaluj wersję %@…" = "安装版本 %@…";

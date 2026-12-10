@@ -761,13 +761,7 @@ struct SpacesApp: App {
         MenuBarExtra {
             MenuContent().environmentObject(model)
         } label: {
-            // The "Template" suffix makes AppKit treat it as a template image (recolored for the bar).
-            // Outside the bundle (swift run) there is no resource, so fall back to a system symbol.
-            if let icon = NSImage(named: "MenuBarIconTemplate") {
-                Image(nsImage: icon).accessibilityLabel("SpaceDock")
-            } else {
-                Image(systemName: "rectangle.split.3x1").accessibilityLabel("SpaceDock")
-            }
+            MenuBarIcon()
         }
     }
 }

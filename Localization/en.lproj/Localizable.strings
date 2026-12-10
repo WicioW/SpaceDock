@@ -303,3 +303,7 @@
 "wersja" = "version";
 "wiersz" = "row";
 "zamknij" = "close";
+
+/* Update waiting: blue menu bar icon */
+"SpaceDock, dostępna aktualizacja" = "SpaceDock, update available";
+"Zainstaluj wersję %@…" = "Install Version %@…";

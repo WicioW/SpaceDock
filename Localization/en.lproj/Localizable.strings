@@ -4,13 +4,13 @@
 "Podłączony, brak zapisu" = "Connected, not saved";
 "Brak zapisu" = "Not saved";
 "Niepodłączony" = "Not connected";
-"Podłączony, układ zgodny z zapisem" = "Connected, layout matches the save";
-"Podłączony, obecny układ jest inny niż zapis" = "Connected, current layout differs from the save";
+"Podłączony, układ zgodny z zapisem" = "Connected, matches the saved layout";
+"Podłączony, obecny układ jest inny niż zapis" = "Connected, Spaces differ from the saved layout";
 "Układam przestrzenie…" = "Arranging Spaces…";
 "Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "Don’t touch the mouse or keyboard, this takes a few seconds.";
 "Biurko" = "Desktop";
 "Teraz: %@" = "Now: %@";
-"Automat wyłączony: brak uprawnienia Dostępność" = "Automation off: no Accessibility permission";
+"Automat wyłączony: brak uprawnienia Dostępność" = "Not watching displays: no Accessibility permission";
 "Pokaż okno" = "Show Window";
 "Przywróć" = "Restore";
 "Zapisz obecny układ" = "Save Current Layout";
@@ -49,10 +49,10 @@
 "Bezpośrednio" = "Direct";
 "Przeciąganie: Mission Control i wirtualna mysz Karabinera. Pełny ekran: bez Karabinera, okna na chwilę wychodzą z pełnego ekranu, biurka zostają. Bezpośrednio: prywatna funkcja macOS 26+, bez myszy i Karabinera, ułamek sekundy" = "Drag: Mission Control and Karabiner’s virtual mouse. Full Screen: no Karabiner, windows briefly leave full screen, desktops stay. Direct: private macOS 26+ function, no mouse or Karabiner, a fraction of a second";
 "Nadpisać zapisany układ?" = "Replace the saved layout?";
-"Zapis dla zestawu „%@” zostanie zastąpiony obecnym układem przestrzeni." = "The save for “%@” will be replaced with the current Spaces layout.";
+"Zapis dla zestawu „%@” zostanie zastąpiony obecnym układem przestrzeni." = "The saved layout for “%@” will be replaced with the current Spaces.";
 "Nadpisz" = "Replace";
 "Anuluj" = "Cancel";
-"Obecny układ jest inny niż zapis" = "The current layout differs from the save";
+"Obecny układ jest inny niż zapis" = "Spaces differ from the saved layout";
 "Przeciąganie wymaga Karabiner-Elements" = "Drag needs Karabiner-Elements";
 "Nie zapisane" = "Not saved";
 "Brak biurka" = "No desktop";
@@ -65,8 +65,8 @@
 "Procedura" = "Procedure";
 "Różnica" = "Mismatch";
 "Zgodny" = "Match";
-"Układ inny niż zapis" = "Layout differs from the save";
-"Układ zgodny z zapisem" = "Layout matches the save";
+"Układ inny niż zapis" = "Differs from the saved layout";
+"Układ zgodny z zapisem" = "Matches the saved layout";
 "%lld różn." = "%lld diff.";
 "Kolejność" = "Order";
 "Zestawy" = "Sets";
@@ -98,7 +98,7 @@
 /* First steps (nothing saved yet) */
 "Pierwsze kroki" = "First steps";
 "Nadaj uprawnienie Dostępność. Bez niego SpaceDock nie przestawi przestrzeni ani nie przeczyta tytułów okien." = "Grant the Accessibility permission. Without it SpaceDock can't move Spaces or read window titles.";
-"Ułóż przestrzenie tak, jak lubisz, i zapisz. Po podłączeniu lub odłączeniu monitora SpaceDock ułoży je tak samo." = "Arrange your Spaces the way you like and save. When a monitor is plugged in or out, SpaceDock puts them back the same way.";
+"Ułóż przestrzenie tak, jak lubisz, i zapisz. Po podłączeniu lub odłączeniu monitora SpaceDock ułoży je tak samo." = "Arrange your Spaces the way you like and save. When a display is connected or disconnected, SpaceDock puts them back the same way.";
 
 /* Updates (Sparkle) */
 "Sprawdź aktualizacje…" = "Check for Updates…";
@@ -122,7 +122,7 @@
 "Ustaw" = "Set";
 "Apka" = "App";
 "Działają z każdej apki. Domyślnie bez skrótów." = "They work from any app. None by default.";
-"Automat wyłączony: nadaj uprawnienie" = "Watcher off: grant permission";
+"Automat wyłączony: nadaj uprawnienie" = "Not watching displays: grant permission";
 
 /* Opening closed apps */
 "Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)" = "Open, enter full screen and place as saved (restores the whole layout)";
@@ -200,7 +200,7 @@
 "Usunąć układ?" = "Delete layout?";
 "poz." = "pos.";
 "skrót" = "shortcut";
-"Automat i przywracanie" = "Automation and restore";
+"Automat i przywracanie" = "Watching and restore";
 "System" = "System";
 "Zamknij" = "Close";
 "Esc · zamyka · zmiany działają od razu" = "Esc · closes · changes apply at once";
@@ -213,8 +213,8 @@
 "Wesprzyj na Ko-fi" = "Support on Ko-fi";
 "Wsparcie" = "Support";
 "Ten układ nie jest na ekranie" = "This layout isn't on screen";
-"Ten zestaw monitorów nie jest podłączony" = "This monitor set isn't connected";
-"Zestaw > układ > monitor od lewej > przestrzeń" = "Set > layout > monitor from the left > Space";
+"Ten zestaw monitorów nie jest podłączony" = "This display set isn't connected";
+"Zestaw > układ > monitor od lewej > przestrzeń" = "Set > layout > display from the left > Space";
 "Otwórz apkę" = "Open app";
 "Przejdź do tej przestrzeni" = "Go to this Space";
 "Zrobione" = "Done";
@@ -239,7 +239,7 @@
 
 /* Guide (Sources/Guide.swift, docs/przewodnik.md) */
 "Witaj w SpaceDock" = "Welcome to SpaceDock";
-"SpaceDock zapamiętuje kolejność przestrzeni i apek pełnoekranowych dla każdego zestawu monitorów. Po podłączeniu lub odłączeniu monitora układa je z powrotem. Pokazać, jak działa i co da się ustawić?" = "SpaceDock remembers the order of your Spaces and full-screen apps for each set of displays. When you plug in or unplug a monitor, it puts them back. Want a tour of how it works and what you can set?";
+"SpaceDock zapamiętuje kolejność przestrzeni i apek pełnoekranowych dla każdego zestawu monitorów. Po podłączeniu lub odłączeniu monitora układa je z powrotem. Pokazać, jak działa i co da się ustawić?" = "SpaceDock remembers the order of your Spaces and full-screen apps for each set of displays. When you connect or disconnect a display, it puts them back. Want a tour of how it works and what you can set?";
 "Bez niego SpaceDock nie przestawi przestrzeni. Kliknij „Nadaj uprawnienie…” i włącz SpaceDock w Ustawieniach systemowych. Przewodnik przejdzie dalej sam." = "Without it, SpaceDock can’t move your Spaces. Click Grant Permission… and turn SpaceDock on in System Settings. The guide moves on by itself.";
 "Każdy zestaw monitorów ma swój zapis, np. „Sam laptop” i „Laptop + DELL”. TERAZ oznacza zestaw, który jest podłączony." = "Each set of displays is saved on its own, like “Laptop only” and “Laptop + DELL”. NOW marks the set that is connected.";
 "Kilka układów na zestaw" = "Several layouts per set";
@@ -273,13 +273,13 @@
 /* Settings window with a sidebar */
 "O aplikacji" = "About";
 "Brak uprawnienia Dostępność" = "No Accessibility permission";
-"Automat i zapis" = "Automation and saving";
+"Automat i zapis" = "Watching and saving";
 "Jak układam przestrzenie" = "How Spaces are put back";
 "Działają z każdej apki" = "Work from any app";
 "Język i motyw" = "Language and theme";
-"Automat" = "Automation";
+"Automat" = "Display watching";
 "Uprawnienie Dostępność nadane." = "Accessibility permission granted.";
-"Automat wyłączony" = "Automation off";
+"Automat wyłączony" = "Not watching displays";
 "Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni." = "Without the Accessibility permission SpaceDock can't move Spaces.";
 "Po przywróceniu" = "After restoring";
 "Akcje" = "Actions";
@@ -296,7 +296,7 @@
 "Przestawia" = "Moves";
 "Z apkami" = "With apps";
 "akcja" = "action";
-"automat" = "automation";
+"automat" = "watching";
 "sekcja" = "section";
 "uprawnienie" = "permission";
 "wartość" = "value";
@@ -307,3 +307,18 @@
 /* Update waiting: blue menu bar icon */
 "SpaceDock, dostępna aktualizacja" = "SpaceDock, update available";
 "Zainstaluj wersję %@…" = "Install Version %@…";
+
+/* Design review fixes (2026-12-10) */
+"Uruchomić SpaceDock ponownie?" = "Restart SpaceDock?";
+"Nowy język działa po ponownym uruchomieniu SpaceDock." = "The new language takes effect after SpaceDock restarts.";
+"Uruchom ponownie" = "Restart";
+"Później" = "Later";
+"Zapisano „%@”" = "Saved “%@”";
+"Zapis układu" = "Save Layout";
+"Tego nie da się cofnąć. „%@” przejdzie z pozycji %lld na %lld." = "This cannot be undone. “%@” will move from position %lld to %lld.";
+"Nie wszystko się ułożyło. Różnice: %lld · szczegóły w oknie SpaceDock" = "Not everything landed. Differences: %lld · details in the SpaceDock window";
+"Ten zestaw ma już układ „%@”. Wpisz inną nazwę." = "This set already has a layout named “%@”. Enter another name.";
+"Wpisz nazwę układu." = "Enter a layout name.";
+"%lld z %lld. %@. %@" = "%lld of %lld. %@. %@";
+"Zestaw › układ › monitor od lewej › przestrzeń" = "Set › layout › display from the left › Space";
+"Układam przestrzenie… „%@”" = "Arranging Spaces… “%@”";

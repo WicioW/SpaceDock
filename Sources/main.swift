@@ -991,6 +991,10 @@ func selftest() {
     print("selftest OK")
 }
 
+/// Called (off the main thread) after each step of a slow restore: steps done, of `total`
+/// (0 = not known up front). The app's red banner counts them.
+var restoreStep: (_ done: Int, _ total: Int) -> Void = { _, _ in }
+
 /// `fast` (P8, T43): windows of other Spaces are reached through `axWindow`, so a window
 /// leaves full screen without visiting its Space (no Ctrl+arrow scrolling), and the next window
 /// goes full screen as soon as the previous Space is on the bar, not after macOS has shown it.
@@ -1020,6 +1024,9 @@ func restore(fast: Bool = false) -> Bool {
     let missing = layout.reduce(0) { $0 + $1.value.filter { !$0.isDesktop }.count - (keep[$1.key] ?? 0) }
     if redo.isEmpty && missing == 0 { print("Już ułożone"); return true }
     print("Zostaje \(keep.values.reduce(0, +)), do przestawienia \(missing)")
+    // Out of full screen, then in again; windows outside the save add their steps at the end.
+    var step = 0, steps = redo.count + missing
+    func tick() { step += 1; restoreStep(step, steps) }
 
     // 1. Take the out-of-place windows out of full screen. They land on the desktop.
     // A Space that can't be handled is skipped (left as is), never a reason to stop halfway:
@@ -1031,23 +1038,25 @@ func restore(fast: Bool = false) -> Bool {
             ? s.pid.flatMap { pid in s.windowID.flatMap { axWindow(pid: pid, id: $0) } }
             : goTo(s.id) ? s.pid.flatMap { pid in axWindows(pid: pid).first { windowID($0) == s.windowID } } : nil
         guard let pid = s.pid, let w = found else {
-            print("  ? pomijam przestrzeń \(s.id)"); skipped.insert(s.id); continue
+            print("  ? pomijam przestrzeń \(s.id)"); skipped.insert(s.id); tick(); continue
         }
         let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "?"
         guard setFullScreen(w, false) else {
-            print("  ? \(bundleID) nie wyszło z pełnego ekranu, pomijam"); skipped.insert(s.id); continue
+            print("  ? \(bundleID) nie wyszło z pełnego ekranu, pomijam"); skipped.insert(s.id); tick(); continue
         }
         taken.append(Taken(bundleID: bundleID, title: title(w), window: w, id: windowID(w), pid: pid))
         // AX flips the flag before the Space is gone; wait for the bar to settle.
         waitUntil { !liveDisplays().flatMap(\.spaces).contains { $0.id == s.id } }
         Thread.sleep(forTimeInterval: 0.05)
         print(String(format: "  ↓ %@ %@  (%.1f s)", bundleID, windowLabel(windowID(w)), Date().timeIntervalSince(t0)))
+        tick()
     }
 
     // 2. Full-screen them again in saved order; each new Space goes to the end of the bar.
     func fullScreen(_ t: Taken, on bounds: CGRect?) {
         let ok = enterFullScreen(t, on: bounds)
         print(String(format: "  %@ %@ %@  (%.1f s)", ok ? "↑" : "✗", t.bundleID, windowLabel(t.id), Date().timeIntervalSince(t0)))
+        tick()
     }
     for (display, entries) in layout.sorted(by: { $0.key < $1.key }) {
         let bounds = monitors[display]
@@ -1058,11 +1067,12 @@ func restore(fast: Bool = false) -> Bool {
                 ?? taken.firstIndex { $0.bundleID == e.bundleID }
             let t = i.map { taken.remove(at: $0) }
                 ?? normalWindow(e.bundleID, title: e.title, excluding: Set(taken.compactMap(\.id)))
-            guard let t else { print("  ✗ \(e.app) \(windowLabel(e.window)): brak takiego okna"); continue }
+            guard let t else { print("  ✗ \(e.app) \(windowLabel(e.window)): brak takiego okna"); tick(); continue }
             fullScreen(t, on: bounds)
         }
     }
     // 3. Full-screen windows that were not in the saved layout go back at the end.
+    steps = step + taken.count
     taken.forEach { fullScreen($0, on: nil) }
     print(String(format: "Gotowe w %.1f s", Date().timeIntervalSince(t0)))
     return true

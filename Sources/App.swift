@@ -18,17 +18,29 @@ func appLanguage() -> String {
     return languages.first { first.hasPrefix($0) } ?? ""
 }
 
-/// Language is read once at launch, so a change restarts the app: a shell waits for this
-/// process to exit, then opens the bundle again.
+/// Language is read once at launch: the choice is stored, then the app asks to restart (a shell
+/// waits for this process to exit, then opens the bundle again); "Later" keeps it for the next launch.
 func setAppLanguage(_ lang: String) {
     guard lang != appLanguage() else { return }
     if lang.isEmpty { UserDefaults.standard.removeObject(forKey: "AppleLanguages") } else { UserDefaults.standard.set([lang], forKey: "AppleLanguages") }
     guard Bundle.main.bundlePath.hasSuffix(".app") else { return }
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; open \"$0\"", Bundle.main.bundlePath, "\(getpid())"]
-    try? p.run()
-    NSApp.terminate(nil)
+    let relaunch = {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; open \"$0\"", Bundle.main.bundlePath, "\(getpid())"]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
+    DispatchQueue.main.async {   // not inside the picker's binding update
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Uruchomić SpaceDock ponownie?")
+        alert.informativeText = String(localized: "Nowy język działa po ponownym uruchomieniu SpaceDock.")
+        alert.addButton(withTitle: String(localized: "Uruchom ponownie"))
+        alert.addButton(withTitle: String(localized: "Później")).keyEquivalent = "\u{1b}"
+        if let w = NSApp.keyWindow {
+            alert.beginSheetModal(for: w) { if $0 == .alertFirstButtonReturn { relaunch() } }
+        } else if alert.runModal() == .alertFirstButtonReturn { relaunch() }
+    }
 }
 
 /// Bundle ID before the public release; its settings (method, modes, language) move over once.
@@ -110,8 +122,8 @@ final class Model: ObservableObject {
         timer = .scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
         // Windows alone, more often: a window moved, minimized or hidden shows in ~1 s, not 2–4 s.
         windowTimer = .scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refreshWindows() }
-        // Global shortcuts: save asks before replacing a save (as the button does); restore beeps
-        // when there is nothing to restore.
+        // Global shortcuts: save replaces the save as the button does (⌘Z in the window takes it
+        // back); restore beeps when there is nothing to restore.
         let restore = { [weak self] (openApps: Bool) in
             guard let self, self.saved[self.current] != nil, self.trusted, !self.busy else { NSSound.beep(); return }
             self.restoreNow(openApps: openApps)
@@ -172,7 +184,7 @@ final class Model: ObservableObject {
         case 123, 124:   // ← →
             let d = code == 124 ? 1 : -1
             if let t = kbTile {
-                if kbTiles().indices.contains(t + d) { kbTile = t + d; kbNote = nil }
+                if kbTiles().indices.contains(t + d) { kbTile = t + d; kbNote = nil; sayTile() }
             } else {
                 let ms = displays(key)
                 guard !ms.isEmpty else { return true }
@@ -181,6 +193,7 @@ final class Model: ObservableObject {
                 } else {
                     kbMonitor = d > 0 ? ms.first : ms.last
                 }
+                if let m = kbMonitor { speak(name(m)) }
             }
         case 36, 76:   // Return, Enter
             if let t = kbTile {
@@ -190,8 +203,9 @@ final class Model: ObservableObject {
                 else if isPreview(key) { kbNote = "Ten układ nie jest na ekranie" }
                 else if let id = ts[t].space { kbNote = nil; pickedSpace = id; DispatchQueue.global().async { _ = goTo(id) } }
                 else { kbNote = ts[t].entry.isDesktop ? "Brak biurka" : "Nie otwarte" }
+                if let n = kbNote { speak(NSLocalizedString(n, comment: "")) }
             } else if kbMonitor != nil {
-                if kbTiles().isEmpty { NSSound.beep() } else { kbTile = 0 }
+                if kbTiles().isEmpty { NSSound.beep() } else { kbTile = 0; sayTile() }
             } else { return false }
         case 53:   // Esc
             if kbTile != nil { kbTile = nil; kbNote = nil }
@@ -200,6 +214,12 @@ final class Model: ObservableObject {
         default: return false
         }
         return true
+    }
+
+    /// VoiceOver: the Space the keys picked, "3. Pages" (the tiles' own labels are not focused).
+    private func sayTile() {
+        guard let t = kbTile, case let ts = kbTiles(), ts.indices.contains(t) else { return }
+        speak("\(t + 1). " + (ts[t].entry.isDesktop ? String(localized: "Biurko") : ts[t].entry.app))
     }
 
     /// ↑ / ↓: the previous / next layout in the sidebar, across sets (sets without one are skipped).
@@ -219,6 +239,7 @@ final class Model: ObservableObject {
         viewedID = id
         expanded.insert(k)
         clearKeyboard()
+        if let l = layouts(k).first(where: { $0.id == id }) { speak(name(of: l)) }
     }
 
     /// The ordinary windows on desktops, every 0.5 s while a window of ours is shown (no AX:
@@ -363,21 +384,23 @@ final class Model: ObservableObject {
         return differs(key) ? String(localized: "Podłączony, obecny układ jest inny niż zapis") : String(localized: "Podłączony, układ zgodny z zapisem")
     }
 
-    /// Saves the current layout; asks first when it would replace an existing save. Auto-save
-    /// does not come through here (it calls `storeLayout` itself). The panel look has its own
-    /// two-step cover instead of the question (`ask: false`).
+    /// Saves the current layout over the selected one, without asking: ⌘Z in the main window puts
+    /// the previous save back. With the window not in front (shortcut, menu bar) a short note says
+    /// it was saved. Auto-save does not come through here (it calls `storeLayout` itself).
+    /// `ask` is left from the old overwrite question; the panel look still passes it.
     func save(ask: Bool = true) {
         guard let l = sets[current]?.current else { askNew(); return }   // no selected layout: it gets a name first
-        if ask {
-            NSApp.activate(ignoringOtherApps: true)   // from the menu bar the app is not frontmost
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Nadpisać układ „\(name(of: l))”?")
-            alert.informativeText = String(localized: "Układ „\(name(of: l))” zestawu „\(title(current))” zostanie zastąpiony obecnym układem przestrzeni.")
-            alert.addButton(withTitle: String(localized: "Nadpisz"))
-            alert.addButton(withTitle: String(localized: "Anuluj")).keyEquivalent = "\u{1b}"
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-        }
-        try? storeLayout(currentLayout()); refresh()
+        let window = NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true && $0.isVisible }
+        replaceLayout(current, l.id, with: currentLayout(), undo: window?.undoManager)
+        if window == nil || !NSApp.isActive { Overlay.note(String(localized: "Zapisano „\(name(of: l))”")) }
+    }
+
+    /// Layout `id` of set `key` gets `layout`; `undo` gets the way back (and that one the way forward).
+    private func replaceLayout(_ key: String, _ id: String, with layout: Layout, undo: UndoManager?) {
+        guard let old = loadSets()[key]?.layouts.first(where: { $0.id == id })?.layout else { return }
+        edit(key) { s in if let i = s.layouts.firstIndex(where: { $0.id == id }) { s.layouts[i].layout = layout } }
+        undo?.registerUndo(withTarget: self) { $0.replaceLayout(key, id, with: old, undo: undo) }
+        undo?.setActionName(String(localized: "Zapis układu"))
     }
 
     // MARK: Layouts of a set (docs/design-handoff-layouts.md, "Zachowanie")
@@ -442,11 +465,21 @@ final class Model: ObservableObject {
         let alert = NSAlert()
         alert.messageText = String(localized: "Usunąć układ „\(name(of: ls[i]))”?")
         alert.informativeText = i + 1 < ls.count
-            ? String(localized: "Tego nie da się cofnąć.") + " " + String(localized: "„\(name(of: ls[i + 1]))” przejdzie z pozycji \(i + 2) na \(i + 1).")
+            ? String(localized: "Tego nie da się cofnąć. „\(name(of: ls[i + 1]))” przejdzie z pozycji \(i + 2) na \(i + 1).")
             : String(localized: "Tego nie da się cofnąć.")
-        alert.addButton(withTitle: String(localized: "Usuń")).hasDestructiveAction = true
-        alert.addButton(withTitle: String(localized: "Anuluj")).keyEquivalent = "\u{1b}"
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        // Anuluj is the default (Return); Usuń needs a click, as Apple asks for a destructive action.
+        let cancel = alert.addButton(withTitle: String(localized: "Anuluj"))
+        let delete = alert.addButton(withTitle: String(localized: "Usuń"))
+        delete.hasDestructiveAction = true
+        delete.keyEquivalent = ""
+        // Esc too: a button has one key, and Return took Anuluj's.
+        let esc = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard e.keyCode == 53 else { return e }
+            cancel.performClick(nil)
+            return nil
+        }
+        defer { esc.map(NSEvent.removeMonitor) }
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
         performDelete(key, id)
     }
 
@@ -535,6 +568,8 @@ final class Model: ObservableObject {
         // One banner at a time: the quiet one says which layout; a slow method swaps in the red one.
         let info = sets[current]?.current.map { BannerInfo(name: $0.name, switched: switched, opening: openApps) }
         if let info { Overlay.show(red: false, info: info) }
+        RestoreProgress.shared.done = 0; RestoreProgress.shared.total = 0
+        restoreStep = { d, t in DispatchQueue.main.async { RestoreProgress.shared.done = d; RestoreProgress.shared.total = t } }
         slowRestoreStarts = { DispatchQueue.main.async { if self.busy { Overlay.show(info: info) } } }
         DispatchQueue.global().async {
             runRestore(openApps: openApps, only: only)
@@ -602,8 +637,10 @@ enum Overlay {
     private static func announce(red: Bool, info: BannerInfo?) {
         let name = info.map { $0.name ?? String(localized: "Bez nazwy") }
         let text: String
-        if let n = info?.problems {
-            text = String(localized: "Nie wszystko się ułożyło") + ". " + String(localized: "Różnice: \(n) · szczegóły w oknie SpaceDock")
+        if let note = info?.note {
+            text = note
+        } else if let n = info?.problems {
+            text = String(localized: "Nie wszystko się ułożyło. Różnice: \(n) · szczegóły w oknie SpaceDock")
         } else if let info, let name {
             text = info.switched ? String(localized: "Zmieniono układ na „\(name)”") : String(localized: "Przywrócono układ „\(name)”")
         } else if red {
@@ -611,31 +648,34 @@ enum Overlay {
         } else { return }
         guard text != announced else { return }
         announced = text
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        speak(text)
     }
 
     /// A banner on its own for 2.5 s (the result after a restore), unless another one replaces it.
-    static func flash(_ info: BannerInfo) {
+    static func flash(_ info: BannerInfo, for seconds: TimeInterval = 2.5) {
         show(red: false, info: info)
         let shown = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if generation == shown { finish() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if generation == shown { finish() } }
     }
+
+    /// A short quiet line on its own, e.g. a save from a shortcut with the window not in front.
+    static func note(_ text: String) { flash(BannerInfo(switched: false, opening: false, note: text), for: 1.5) }
 
     static func hide() {
         panels.forEach { $0.orderOut(nil) }
         panels = []
     }
 
-    /// End of a restore: after `minimum` from the first banner, a 0.2 s fade (none with Reduce motion).
+    /// End of a restore: after `minimum` from the first banner, a 0.2 s fade (Reduce motion too:
+    /// an opacity fade is not motion, and a banner vanishing at once is more jarring).
     static func finish() {
         announced = nil
         let fading = panels
         panels = []   // a banner shown meanwhile is not taken down with these
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, minimum - Date().timeIntervalSince(shownAt))) {
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { fading.forEach { $0.orderOut(nil) }; return }
             NSAnimationContext.runAnimationGroup({ c in
                 c.duration = 0.2
+                c.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 fading.forEach { $0.animator().alphaValue = 0 }
             }, completionHandler: { fading.forEach { $0.orderOut(nil) } })
         }
@@ -648,6 +688,14 @@ struct BannerInfo {
     var switched: Bool
     var opening: Bool
     var problems: Int? = nil   // set: the result after a restore, this many Spaces not as saved
+    var note: String? = nil    // set: not a restore, a short line of its own (`Overlay.note`)
+}
+
+/// How far a slow restore has got, for the red banner: steps done, of `total` (0 = not known).
+final class RestoreProgress: ObservableObject {
+    static let shared = RestoreProgress()
+    @Published var done = 0
+    @Published var total = 0
 }
 
 /// The banner in the look that is on now (it follows a change of the look while shown).
@@ -663,7 +711,10 @@ struct RestoreBanner: View {
         }
         let detail = info?.opening == true ? String(localized: "otwieram brakujące apki") : nil
         Group {
-            if panelLook { PanelRestoreBanner(warning: red, info: info) }
+            if let note = info?.note {
+                LayoutBanner(title: note, detail: nil, symbol: "square.and.arrow.down").frame(height: 56)
+            }
+            else if panelLook { PanelRestoreBanner(warning: red, info: info) }
             else if let n = info?.problems {
                 LayoutBanner(title: String(localized: "Nie wszystko się ułożyło"),
                              detail: String(localized: "Różnice: \(n) · szczegóły w oknie SpaceDock"),
@@ -713,12 +764,21 @@ func withOverlay(_ work: @escaping () -> Void) {
 
 struct OverlayView: View {
     var line: String? = nil   // which layout
+    @ObservedObject private var progress = RestoreProgress.shared
 
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: "hand.raised.fill").font(.system(size: 26))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Układam przestrzenie…").font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Układam przestrzenie…").font(.headline)
+                    Spacer(minLength: 8)
+                    if progress.total > 0 {
+                        Text("\(min(progress.done, progress.total)) z \(progress.total)").font(.callout.monospacedDigit())
+                    } else if progress.done > 0 {
+                        Text("Krok \(progress.done)").font(.callout.monospacedDigit())
+                    }
+                }
                 Text("Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund.").font(.callout)
                 if let line { Text(verbatim: line).font(.callout.weight(.semibold)).opacity(0.9).lineLimit(1) }
             }
@@ -726,8 +786,22 @@ struct OverlayView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            if progress.total > 0 {
+                ProgressView(value: Double(min(progress.done, progress.total)), total: Double(progress.total))
+                    .progressViewStyle(.linear).tint(.white).controlSize(.mini)
+                    .padding(.horizontal, 20).padding(.bottom, 6)
+                    .accessibilityHidden(true)   // the counter above says it
+            }
+        }
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.red.opacity(0.92)))
     }
+}
+
+/// VoiceOver reads `text` out now, ahead of what it was saying.
+func speak(_ text: String) {
+    NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                         userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
 }
 
 private var iconCache: [String: NSImage] = [:]
@@ -789,9 +863,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let off = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
         let mark = { (n: Notification) in
             let titles = [String(localized: "Przywracaj"), String(localized: "Zapisuj")]
+            // In EN/ES/ZH the "Przywróć" action has the same title as the switch; the action has an icon.
             for item in (n.object as? NSMenu)?.items ?? [] where titles.contains(item.title) {
-                item.onStateImage = on
-                item.offStateImage = off
+                item.onStateImage = item.image == nil ? on : nil
+                item.offStateImage = item.image == nil ? off : nil
             }
         }
         for name in [NSMenu.didAddItemNotification, NSMenu.didBeginTrackingNotification] {
@@ -956,6 +1031,29 @@ struct RootView: View {
     }
 }
 
+/// Status text that keeps its contrast on the light background (darker there, ≥ 4.5:1); in dark
+/// mode the system color.
+extension Color {
+    private static func status(_ light: UInt32, _ dark: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) {
+            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark
+                : NSColor(red: CGFloat(light >> 16 & 0xFF) / 255, green: CGFloat(light >> 8 & 0xFF) / 255, blue: CGFloat(light & 0xFF) / 255, alpha: 1)
+        })
+    }
+    static let ok = status(0x1E7B34, .systemGreen)
+    static let warn = status(0xC93400, .systemOrange)
+    static let bad = status(0xD70015, .systemRed)
+    static let new = status(0x0040DD, .systemBlue)
+    static let moved = status(0x8A6600, .systemYellow)
+    /// Behind white text (TERAZ, NA EKRANIE) in both modes: the system green is too light for it.
+    static let okFill = Color(red: 0x1E / 255, green: 0x7B / 255, blue: 0x34 / 255)
+}
+
+/// TERAZ, NA EKRANIE, PODGLĄD: the small capsules' type and spacing, one for all.
+extension Text {
+    func pill() -> some View { font(.caption2.weight(.bold)).tracking(0.5).padding(.horizontal, 7).padding(.vertical, 3) }
+}
+
 struct ContentView: View {
     @EnvironmentObject var model: Model
 
@@ -963,7 +1061,7 @@ struct ContentView: View {
         Button {
             withAnimation { model.columns = model.columns == .detailOnly ? .all : .detailOnly }
         } label: {
-            Image(systemName: "sidebar.left").font(.system(size: 15, weight: .regular))
+            Image(systemName: "sidebar.left").font(.system(size: 14, weight: .regular))   // same size as the gear
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
@@ -1007,7 +1105,7 @@ struct ContentView: View {
                     }
                     .onMove { model.move(key, $0, $1) }
                     if key == model.current {
-                        Button { model.askNew() } label: { Label("Zapisz jako nowy…", systemImage: "plus").lineLimit(1) }
+                        Button { model.askNew() } label: { Label("Zapisz jako nowy…", systemImage: "plus.square.on.square").lineLimit(1) }
                             .guideAnchor(.saveAsNew)
                             .buttonStyle(.borderless)
                             .foregroundStyle(.secondary)
@@ -1020,7 +1118,7 @@ struct ContentView: View {
                         .frame(width: 22)
                         .accessibilityHidden(true)   // the set's name follows
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model.title(key))
+                        Text(model.title(key)).truncationMode(.middle).help(model.title(key))
                         (Text("Układy: \(model.layouts(key).count) · ") + Text("\(model.spaceCount(key)) przestrzeni"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1028,18 +1126,16 @@ struct ContentView: View {
                     Spacer(minLength: 4)
                     if model.differs(key) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.warn)
                             .help("Obecny układ jest inny niż zapis")
                             .accessibilityLabel("Obecny układ jest inny niż zapis")
                     }
                     if key == model.current {
                         // Its own color, so it still stands out on the selected (accent) row.
                         Text("TERAZ")
-                            .font(.caption2.weight(.bold))
+                            .pill()
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(Color.green))
+                            .background(Capsule().fill(Color.okFill))
                             .help("Ten zestaw monitorów jest teraz podłączony")
                     }
                 }
@@ -1059,7 +1155,7 @@ struct ContentView: View {
                 .padding(.vertical, 8)
             }
             .safeAreaInset(edge: .bottom) { SidebarStatus().padding(12) }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 420)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
@@ -1267,10 +1363,10 @@ struct SettingsPanel: View {
             }
             if !layoutKeys.isEmpty, Hotkeys.layoutsCommandOnly() {
                 Label("⌘1–9 przełącza karty w przeglądarkach i okna w IntelliJ. SpaceDock przejmie te skróty we wszystkich apkach. Dodaj ⌃ albo ⌥.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warn)
             }
             if hotkeys.layoutsTaken {
-                Text("Część tych skrótów zajmuje inna apka, wybierz inne modyfikatory.").foregroundStyle(.orange)
+                Text("Część tych skrótów zajmuje inna apka, wybierz inne modyfikatory.").foregroundStyle(Color.warn)
             }
         }
     }
@@ -1286,7 +1382,7 @@ struct SettingsPanel: View {
                 Text(verbatim: "中文（简体）").tag("zh-Hans")
             } label: {
                 Text("Język")
-                Text("Zmiana uruchamia apkę ponownie")
+                Text("Nowy język działa po ponownym uruchomieniu SpaceDock.")
             }
             .disabled(model.busy)
             if panelUnlocked {   // the hidden look, once the shuttle has been clicked 10 times
@@ -1363,27 +1459,29 @@ struct SidebarStatus: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        HStack(spacing: 8) {
+        // Long text wraps (Spanish), the gear stays on its first line.
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             if model.trusted {
-                Label("Automat pilnuje monitorów", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Automat pilnuje monitorów", systemImage: "checkmark.circle.fill").foregroundStyle(Color.ok)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Button { model.requestAccess() } label: {
                     Label("Automat wyłączony: nadaj uprawnienie", systemImage: "exclamationmark.triangle.fill")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.warn)
             }
             Spacer(minLength: 4)
             Button {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()
-            } label: { Image(systemName: "gearshape") }
+            } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 24, height: 24).contentShape(Rectangle()) }
             .buttonStyle(.borderless)
             .help("Ustawienia")
             .accessibilityLabel("Ustawienia")
         }
         .font(.callout)
-        .lineLimit(1)
         .guideAnchor(.permission)
     }
 }
@@ -1397,40 +1495,16 @@ struct ProfileView: View {
         let preview = viewed != nil && model.isPreview(key)
         // Scrolls in a short window instead of squeezing the monitors (tiles spilled out of them).
         ScrollView { VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(viewed.map(model.name(of:)) ?? model.title(key)).font(.title2.bold())
-                            .foregroundStyle(viewed != nil && viewed?.name == nil ? .secondary : .primary)
-                        if viewed != nil { preview ? AnyView(previewCapsule) : AnyView(onScreenCapsule) }
-                    }
-                    if preview || viewed == nil && model.sets[key] != nil {
-                        Text(model.title(key)).foregroundStyle(.secondary)
-                    } else if model.differs(key) {
-                        // Orange, not yellow: yellow text is unreadable on the light background.
-                        Label(model.status(key), systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    } else {
-                        Text(model.status(key)).foregroundStyle(.secondary)
-                    }
+            // Title and buttons in one row; buttons under the title when the window is too narrow.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    header(viewed: viewed, preview: preview)
+                    Spacer(minLength: 16)
+                    if key == model.current { HStack(spacing: 8) { actions(viewed: viewed, preview: preview) }.fixedSize() }
                 }
-                Spacer()
-                if key == model.current {
-                    Button("Zapisz") { model.save() }
-                        .guideAnchor(.save)
-                        .disabled(preview)
-                        .help(preview ? "Zapis działa tylko na układ na ekranie" : "Zapisuje obecne przestrzenie do tego układu")
-                    let restore = { (open: Bool) in
-                        if preview, let viewed { model.restore(key, viewed.id, openApps: open) } else { model.restoreNow(openApps: open) }
-                    }
-                    let restoreButton = Button(model.busy ? "Przywracam…" : "Przywróć") { restore(false) }
-                        .disabled(viewed == nil || model.busy || !model.trusted)
-                        .help(model.trusted ? "Ustaw przestrzenie jak w zapisie" : "Wymaga uprawnienia Dostępność dla tej apki")
-                    Group { if preview { restoreButton.buttonStyle(.borderedProminent) } else { restoreButton } }
-                        .guideAnchor(.restore)
-                    Button("Przywróć z brakującymi") { restore(true) }
-                        .disabled(viewed == nil || model.busy || !model.trusted)
-                        .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")
+                VStack(alignment: .leading, spacing: 12) {
+                    header(viewed: viewed, preview: preview)
+                    if key == model.current { HStack(spacing: 8) { actions(viewed: viewed, preview: preview) } }
                 }
             }
             if preview, key == model.current, let viewed { banner(viewed) }
@@ -1458,22 +1532,57 @@ struct ProfileView: View {
         }
     }
 
+    /// The layout's name with its capsule, and the status line under it.
+    @ViewBuilder private func header(viewed: NamedLayout?, preview: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(viewed.map(model.name(of:)) ?? model.title(key)).font(.title2.bold())
+                    .foregroundStyle(viewed != nil && viewed?.name == nil ? .secondary : .primary)
+                if viewed != nil { preview ? AnyView(previewCapsule) : AnyView(onScreenCapsule) }
+            }
+            if preview || viewed == nil && model.sets[key] != nil {
+                Text(model.title(key)).foregroundStyle(.secondary)
+            } else if model.differs(key) {
+                // Orange, not yellow: yellow text is unreadable on the light background.
+                Label(model.status(key), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.warn)
+            } else {
+                Text(model.status(key)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Save and the two restores, for the connected set only.
+    @ViewBuilder private func actions(viewed: NamedLayout?, preview: Bool) -> some View {
+        Button("Zapisz") { model.save() }
+            .guideAnchor(.save)
+            .disabled(preview)
+            .help(preview ? "Zapis działa tylko na układ na ekranie" : "Zapisuje obecne przestrzenie do tego układu")
+        let restore = { (open: Bool) in
+            if preview, let viewed { model.restore(key, viewed.id, openApps: open) } else { model.restoreNow(openApps: open) }
+        }
+        let restoreButton = Button(model.busy ? "Przywracam…" : "Przywróć") { restore(false) }
+            .disabled(viewed == nil || model.busy || !model.trusted)
+            .help(model.trusted ? "Ustaw przestrzenie jak w zapisie" : "Wymaga uprawnienia Dostępność dla tej apki")
+        Group { if preview { restoreButton.buttonStyle(.borderedProminent) } else { restoreButton } }
+            .guideAnchor(.restore)
+        Button("Przywróć z brakującymi") { restore(true) }
+            .disabled(viewed == nil || model.busy || !model.trusted)
+            .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")
+    }
+
     private var onScreenCapsule: some View {
         Text("NA EKRANIE")
-            .font(.caption2.weight(.bold))
+            .pill()
             .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.green))
+            .background(Capsule().fill(Color.okFill))
             .help("Ten układ jest teraz na ekranie")
     }
 
     private var previewCapsule: some View {
         Text("PODGLĄD")
-            .font(.system(size: 11, weight: .bold))
+            .pill()
             .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
             .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 1))
             .help("Oglądasz zapisany układ, nie to, co jest na ekranie")
     }
@@ -1512,13 +1621,13 @@ struct LayoutRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: "\(position)").monospacedDigit().foregroundStyle(.secondary).frame(width: 14, alignment: .trailing)
+            Text(verbatim: "\(position)").monospacedDigit().foregroundStyle(.secondary).frame(width: 20, alignment: .trailing)
             if layout.name == nil || model.renaming == layout.id { field } else {
                 Text(verbatim: layout.name ?? "").lineLimit(1).truncationMode(.tail).layoutPriority(1)
             }
             Spacer(minLength: 4)
             if key == model.current, let s = Hotkeys.layoutLabel(position) {
-                Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.tertiary).fixedSize()
+                Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
             }
             if key == model.current, model.sets[key]?.selected == layout.id {
                 Image(systemName: "checkmark.circle.fill")
@@ -1546,16 +1655,30 @@ struct LayoutRow: View {
 
     private var invalid: Bool { model.draftInvalid(key, layout) }
 
+    /// Why the name can't be saved, in words (the red border alone says nothing to VoiceOver).
+    private var error: String? {
+        guard invalid else { return nil }
+        let t = model.draft(layout).trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? String(localized: "Wpisz nazwę układu.") : String(localized: "Ten zestaw ma już układ „\(t)”. Wpisz inną nazwę.")
+    }
+
     private var field: some View {
         // Leaving the field saves too (no Enter needed); leaving it with a bad name drops the edit.
-        TextField("Nadaj nazwę", text: Binding(get: { model.draft(layout) }, set: { model.drafts[layout.id] = $0 }),
-                  onEditingChanged: { editing in if !editing { model.commitDraft(key, layout, keepIfBad: false) } },
-                  onCommit: { model.commitDraft(key, layout, keepIfBad: true) })
-            .textFieldStyle(.roundedBorder)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.red, lineWidth: invalid ? 1.5 : 0))
-            .onExitCommand { model.renaming = nil; model.drafts[layout.id] = nil }
-            .focused($focused)
-            .onAppear { focusAtEnd($focused) }
+        VStack(alignment: .leading, spacing: 2) {
+            TextField("Nadaj nazwę", text: Binding(get: { model.draft(layout) }, set: { model.drafts[layout.id] = $0 }),
+                      onEditingChanged: { editing in if !editing { model.commitDraft(key, layout, keepIfBad: false) } },
+                      onCommit: { model.commitDraft(key, layout, keepIfBad: true) })
+                .textFieldStyle(.roundedBorder)
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.bad, lineWidth: invalid ? 1.5 : 0))
+                .accessibilityValue(error.map { Text(verbatim: $0) } ?? Text(verbatim: model.draft(layout)))
+                .help(error ?? "")
+                .onExitCommand { model.renaming = nil; model.drafts[layout.id] = nil }
+                .focused($focused)
+                .onAppear { focusAtEnd($focused) }
+            if let error {
+                Text(verbatim: error).font(.caption2).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
 }
@@ -1583,7 +1706,7 @@ struct NameSheet: View {
             TextField("np. Praca", text: $model.newName)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { if !t.isEmpty, !taken { model.saveAsNew(t); model.naming = nil } }
-            if taken { Text("Ten zestaw ma już układ „\(t)”.").font(.caption).foregroundStyle(.red) }
+            if taken { Text("Ten zestaw ma już układ „\(t)”. Wpisz inną nazwę.").font(.caption).foregroundStyle(Color.bad) }
             HStack {
                 Spacer()
                 Button("Anuluj") { model.naming = nil }.keyboardShortcut(.cancelAction)
@@ -1632,15 +1755,15 @@ struct FirstSteps: View {
     }
 }
 
-/// The path in numbers, "2 > 1 > 2 > 3"; the last one red when Enter could not go there.
+/// The path in numbers, "2 › 1 › 2 › 3"; the last one red when Enter could not go there.
 struct PathText: View {
     @EnvironmentObject var model: Model
     var body: some View {
         let p = model.pathNumbers().map(String.init)
-        let head = p.dropLast().map { $0 + " > " }.joined()
-        (Text(verbatim: head) + Text(verbatim: p.last ?? "").foregroundColor(model.kbNote != nil ? .red : nil))
+        let head = p.dropLast().map { $0 + " › " }.joined()
+        (Text(verbatim: head) + Text(verbatim: p.last ?? "").foregroundColor(model.kbNote != nil ? .bad : nil))
             .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            .help("Zestaw > układ > monitor od lewej > przestrzeń")
+            .help("Zestaw › układ › monitor od lewej › przestrzeń")
     }
 }
 
@@ -1650,9 +1773,9 @@ extension SpaceTile {
     static func windowColor(_ s: WindowState) -> Color {
         switch s {
         case .ok: .secondary
-        case .elsewhere, .moved, .guest: yellow
-        case .missing: .red
-        case .unsaved: .blue
+        case .elsewhere, .moved, .guest: Color.moved
+        case .missing: Color.bad
+        case .unsaved: Color.new
         }
     }
 }
@@ -1748,7 +1871,7 @@ struct WindowList: View {
             }
         }
         .padding(6)
-        .frame(width: 120)
+        .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(.background))
     }
 }
@@ -1779,9 +1902,9 @@ struct MonitorView: View {
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.35), lineWidth: 2))
-            .overlay {   // framed by ← / →
-                if model.kbMonitor == uuid { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3).padding(-4) }
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3), lineWidth: 1))
+            .overlay {   // framed by ← / →; 4 pt out, so its corner follows the frame's
+                if model.kbMonitor == uuid { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 3).padding(-4) }
             }
             Text(name).font(.headline)
         }
@@ -1791,8 +1914,12 @@ struct MonitorView: View {
     }
 }
 
+/// The pointer over a view (no @State: see Model.columns).
+final class HoverFlag: ObservableObject { @Published var on = false }
+
 struct SpaceTile: View {
     @EnvironmentObject var model: Model
+    @StateObject private var hover = HoverFlag()
     let index: Int
     let tile: PanelTile
     var keyed = false   // picked with the keyboard (the same ring as a click; red with a note when Enter can't go there)
@@ -1802,29 +1929,26 @@ struct SpaceTile: View {
     private var guests: Int { tile.windows.filter { $0.state == .guest }.count }
     private var missingWindows: Int { tile.windows.filter { $0.state == .missing }.count }
 
-    /// Yellow text is unreadable on the light background: a darker yellow there.
-    private static let yellow = Color(nsColor: NSColor(name: nil) {
-        $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(red: 0.62, green: 0.46, blue: 0, alpha: 1)
-    })
-
     /// Caption and color for a tile that differs from the bar now: red = nothing behind it
     /// (app closed, no desktop, window not full screen), yellow = in the wrong place, blue = not
     /// in the save. Always with words, not color alone.
     private var mark: (text: String, color: Color)? {
         switch tile.state {
         case .ok:
-            missingWindows > 0 ? (String(localized: "Brak okien: \(missingWindows)"), .red)
-                : windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Self.yellow)
-                : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Self.yellow) : nil
-        case .moved: (String(localized: "Przestawione") + " › \(tile.now)", Self.yellow)
-        case .unsaved: (String(localized: "Nie zapisane"), .blue)
-        case .missing: (entry.isDesktop ? String(localized: "Brak biurka") : String(localized: "Nie otwarte"), .red)
-        case .noFullScreen: (String(localized: "Nie na pełnym ekranie"), .red)
+            missingWindows > 0 ? (String(localized: "Brak okien: \(missingWindows)"), Color.bad)
+                : windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Color.moved)
+                : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Color.moved) : nil
+        case .moved: (String(localized: "Przestawione") + " › \(tile.now)", Color.moved)
+        case .unsaved: (String(localized: "Nie zapisane"), Color.new)
+        case .missing: (entry.isDesktop ? String(localized: "Brak biurka") : String(localized: "Nie otwarte"), Color.bad)
+        case .noFullScreen: (String(localized: "Nie na pełnym ekranie"), Color.bad)
         }
     }
     private var name: String { entry.isDesktop ? String(localized: "Biurko") : entry.app }   // saves store the Polish word
 
     var body: some View {
+        let listKey = "\(display)#\(index - 1)", open = model.openDesktops.contains(listKey)
+        let toggleList = { if open { model.openDesktops.remove(listKey) } else { model.openDesktops.insert(listKey) } }
         // Window title and number as saved: what a restore matches the live windows by
         // (number first, then title), e.g. to tell two Brave windows apart.
         VStack(spacing: 3) {
@@ -1837,9 +1961,9 @@ struct SpaceTile: View {
                 HStack(spacing: 2) {
                     Text(verbatim: name + " · \(tile.windows.count)").font(.caption).lineLimit(1)
                     if tile.hasWindowList {
-                        let key = "\(display)#\(index - 1)", open = model.openDesktops.contains(key)
-                        Button { if open { model.openDesktops.remove(key) } else { model.openDesktops.insert(key) } } label: {
+                        Button(action: toggleList) {
                             Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold))
+                                .frame(width: 20, height: 20).contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
                         .help(open ? "Zwiń listę okien" : "Pokaż wszystkie okna")
@@ -1848,15 +1972,17 @@ struct SpaceTile: View {
                 }
             } else {
                 Image(nsImage: appIcon(entry.bundleID)).resizable().frame(width: 32, height: 32)
+                    .opacity(tile.state == .missing ? 0.5 : 1)   // a saved place with nothing behind it now; its words stay readable
                 Text(name).font(.caption).lineLimit(1).truncationMode(.tail)
             }
             if !entry.title.isEmpty {
                 Text(entry.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             if let mark {
-                Text(verbatim: mark.text).font(.caption2.weight(.semibold)).foregroundStyle(mark.color).lineLimit(1)
+                Text(verbatim: mark.text).font(.caption2.weight(.semibold)).foregroundStyle(mark.color)
+                    .lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             } else if let w = entry.window {
-                Text(verbatim: "#\(w)").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                Text(verbatim: "#\(w)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         // VoiceOver: one element, "3. Pages, Quarterly report, Przestawione › 4"; Enter on it goes there.
@@ -1866,10 +1992,17 @@ struct SpaceTile: View {
         .accessibilityAddTraits(tile.space != nil ? .isButton : [])
         .accessibilityAction { if let id = tile.space { DispatchQueue.global().async { _ = goTo(id) } } }
         .accessibilityHint(tile.space != nil ? Text("Przejdź do tej przestrzeni") : Text(verbatim: ""))
-        .opacity(tile.state == .missing ? 0.55 : 1)   // a saved place with nothing behind it now
+        .accessibilityActions {   // the list toggle is inside the one element
+            if tile.hasWindowList { Button(open ? "Zwiń listę okien" : "Pokaż wszystkie okna", action: toggleList) }
+        }
         .padding(.horizontal, 6)
-        .frame(width: 120, height: 96)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 96)
         .background(RoundedRectangle(cornerRadius: 8).fill(.background))
+        .overlay {   // under the pointer, when a click picks it
+            if hover.on, tile.space != nil { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.4), lineWidth: 1) }
+        }
+        .onHover { hover.on = $0 }
         .overlay {
             if let mark { RoundedRectangle(cornerRadius: 8).strokeBorder(mark.color, lineWidth: 2) }
         }
@@ -1884,7 +2017,7 @@ struct SpaceTile: View {
                     Image(systemName: "arrow.up.forward.app").font(.system(size: 15))
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.red)
+                .foregroundStyle(Color.bad)
                 .padding(4)
                 .disabled(model.busy || !model.trusted)
                 .help("Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)")
@@ -1893,7 +2026,7 @@ struct SpaceTile: View {
         }
         .overlay {   // picked by a click or the keyboard: a ring just outside the tile, so a colored mark stays visible
             if keyed || (model.kbTile == nil && tile.space != nil && tile.space == model.pickedSpace) {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(keyed && model.kbNote != nil ? Color.red : Color.primary, lineWidth: 2).padding(-4)
+                RoundedRectangle(cornerRadius: 12).strokeBorder(keyed && model.kbNote != nil ? Color.red : Color.primary, lineWidth: 2).padding(-4)
             }
         }
         .overlay(alignment: .bottom) {   // why Enter did not go there

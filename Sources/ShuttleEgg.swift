@@ -8,6 +8,7 @@ import SwiftUI
 final class ShuttleEggState: ObservableObject {
     @Published var lit = false
     @Published var flightStart: Date?
+    @Published var landed = false   // the flight is over, the timeline can stop
     private var streak = 0, lastTap = Date.distantPast
 
     static let quickClick: TimeInterval = 0.4, clicksToFly = 10
@@ -23,8 +24,10 @@ final class ShuttleEggState: ObservableObject {
         streak = 0
         flightStart = now
         onFly()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.flight) { [weak self] in self?.landed = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.flight + Self.hold) { [weak self] in
             self?.flightStart = nil
+            self?.landed = false
             self?.lit = false
         }
     }
@@ -58,9 +61,9 @@ struct ShuttleEgg: View {
                 }
             }
         } label: {
-            TimelineView(.animation(paused: egg.flightStart == nil)) { timeline in
+            TimelineView(.animation(paused: egg.flightStart == nil || egg.landed || reduceMotion)) { timeline in
                 let progress = egg.flightStart.map { start in
-                    reduceMotion ? 1 : min(1, timeline.date.timeIntervalSince(start) / ShuttleEggState.flight)
+                    reduceMotion || egg.landed ? 1 : min(1, timeline.date.timeIntervalSince(start) / ShuttleEggState.flight)
                 } ?? 0
                 Canvas { context, _ in
                     ShuttleDrawing.draw(in: &context, lit: egg.lit || egg.flightStart != nil,

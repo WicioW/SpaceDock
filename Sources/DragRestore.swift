@@ -297,12 +297,15 @@ func restoreDrag() -> DragResult {
     aimNudge = [:]
     func home(_ id: Int) -> String? { liveBars().first { $0.value.contains(id) }?.key }
 
-    // 1. Spaces on the wrong display, the slow way.
+    // 1. Spaces on the wrong display, the slow way. Each move is a step of the banner's counter
+    // (how many drags phase 2 needs is not known up front).
+    var step = 0
     let first = target(), cur = liveBars()
     for (d, ids) in first.sorted(by: { $0.key < $1.key }) {
         for id in ids where cur[d]?.contains(id) != true {
             let ok = moveToDisplay(id, d)
             print(String(format: "  %@ przestrzeń %d → monitor %@  (%.1f s)", ok ? "⇄" : "✗", id, names[d] ?? "?", Date().timeIntervalSince(t0)))
+            step += 1; restoreStep(step, 0)
         }
     }
 
@@ -340,6 +343,7 @@ func restoreDrag() -> DragResult {
                 print(String(format: "  %@ przestrzeń %d → monitor %@, miejsce %d  (%.1f s)", moved ? "↔" : "✗",
                              move.item, names[d] ?? "?", slot, Date().timeIntervalSince(t0)))
                 if !moved { print("  nie trafiłem, przerywam"); return .failed }
+                step += 1; restoreStep(step, 0)
             }
             return .done
         }

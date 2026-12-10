@@ -111,69 +111,70 @@ struct PanelRestoreBanner: View {
         let name = info?.name.map { $0.uppercased() }
         let mark = problems != nil ? J("偏差") : warning ? J("配置中") : J(info?.switched == true ? "切替" : "復元")
         let line = problems != nil ? U("Nie wszystko się ułożyło")
-            : warning ? U("Układam przestrzenie…") + (name.map { " „\($0)”" } ?? "")
-            : (info?.switched == true ? U("Zmieniono układ na") : U("Przywrócono układ")) + " „\(name ?? U("Bez nazwy"))”"
+            : warning ? (name.map { U("Układam przestrzenie… „\($0)”") } ?? U("Układam przestrzenie…"))
+            : info?.switched == true ? U("Zmieniono układ na „\(name ?? U("Bez nazwy"))”") : U("Przywrócono układ „\(name ?? U("Bez nazwy"))”")
         let tape = J("操作禁止") + " · " + U("Nie ruszaj myszy ani klawiatury") + " · " + U("potrwa kilka sekund") + " · "
-        let tapeWidth = NSAttributedString(string: tape, attributes: [.font: PanelFont.nsUI(11), .kern: 0.66]).size().width
-        TimelineView(.animation(paused: reduceMotion)) { t in
-            let time = t.date.timeIntervalSinceReferenceDate
-            VStack(alignment: .leading, spacing: 0) {
-                (Text(verbatim: "SPACEDOCK // ").font(PanelFont.mono(10))
-                    + Text(verbatim: mark).font(panelChinese ? PanelFont.mono(10) : .custom("Hiragino Mincho ProN", fixedSize: 10)))
-                    .tracking(0.8).foregroundStyle(th.s)
-                    .padding(.bottom, 5)
-                HStack(spacing: 8) {
-                    Text(verbatim: ">")
-                    Text(verbatim: line).lineLimit(1).truncationMode(.tail)
+        VStack(alignment: .leading, spacing: 0) {
+            (Text(verbatim: "SPACEDOCK // ").font(PanelFont.mono(10))
+                + Text(verbatim: mark).font(panelChinese ? PanelFont.mono(10) : .custom("Hiragino Mincho ProN", fixedSize: 10)))
+                .tracking(0.8).foregroundStyle(th.s)
+                .padding(.bottom, 5)
+            HStack(spacing: 8) {
+                Text(verbatim: ">")
+                Text(verbatim: line).lineLimit(1).truncationMode(.tail)
+                // Only the cursor follows a clock, one that wakes twice per 1.2 s.
+                TimelineView(.periodic(from: .distantPast, by: 0.6)) { t in
                     Rectangle().fill(role).frame(width: 8, height: 15)
-                        .opacity(reduceMotion || time.truncatingRemainder(dividingBy: 1.2) < 0.6 ? 1 : 0)
-                }
-                .font(PanelFont.ui(warning ? 15 : 16, .bold)).tracking(0.64).foregroundStyle(role)
-                if let problems {
-                    HStack(spacing: 8) {
-                        Text(verbatim: ">")
-                        Text(verbatim: U("Różnice: \(problems) · szczegóły w oknie SpaceDock")).lineLimit(1)
-                    }
-                    .font(PanelFont.mono(11)).foregroundStyle(th.t)
-                    .padding(.top, 4)
-                } else if !warning, info?.opening == true {
-                    HStack(spacing: 8) {
-                        Text(verbatim: ">")
-                        Text(verbatim: (panelChinese ? "OPEN" : "起動") + " " + U("otwieram brakujące apki") + "…").lineLimit(1)
-                    }
-                    .font(PanelFont.mono(11)).foregroundStyle(th.t)
-                    .padding(.top, 4)
-                }
-                if warning {
-                    // One copy of the line slides left per 9 s; three copies cover the strip.
-                    let shift = reduceMotion ? 0 : CGFloat(time.truncatingRemainder(dividingBy: 9) / 9) * tapeWidth
-                    ZStack(alignment: .leading) {
-                        PanelScanned(color: th.e)
-                        HStack(spacing: 0) { ForEach(0..<3, id: \.self) { _ in Text(verbatim: tape) } }
-                            .font(PanelFont.ui(11, .bold)).tracking(0.66).foregroundStyle(.black)
-                            .fixedSize()
-                            .offset(x: -shift)
-                    }
-                    .frame(height: 18)
-                    .clipped()
-                    .padding(.top, 7)
-                    .padding(.horizontal, -13)
+                        .opacity(reduceMotion || Int((t.date.timeIntervalSinceReferenceDate / 0.6).rounded()) % 2 == 0 ? 1 : 0)
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(width: 440, height: 76, alignment: .leading)
-            .background(Color.black)
-            .overlay(Canvas { c, size in
-                // Corner marks, 12 × 12 pt, 2 pt lines inside the edge.
-                let w = size.width, h = size.height, a: CGFloat = 12, i: CGFloat = 1
-                var p = Path()
-                p.addLines([CGPoint(x: i, y: a), CGPoint(x: i, y: i), CGPoint(x: a, y: i)])
-                p.addLines([CGPoint(x: w - a, y: i), CGPoint(x: w - i, y: i), CGPoint(x: w - i, y: a)])
-                p.addLines([CGPoint(x: i, y: h - a), CGPoint(x: i, y: h - i), CGPoint(x: a, y: h - i)])
-                p.addLines([CGPoint(x: w - a, y: h - i), CGPoint(x: w - i, y: h - i), CGPoint(x: w - i, y: h - a)])
-                c.stroke(p, with: .color(role), lineWidth: 2)
-            })
+            .font(PanelFont.ui(warning ? 15 : 16, .bold)).tracking(0.64).foregroundStyle(role)
+            if let problems {
+                HStack(spacing: 8) {
+                    Text(verbatim: ">")
+                    Text(verbatim: U("Różnice: \(problems) · szczegóły w oknie SpaceDock")).lineLimit(1)
+                }
+                .font(PanelFont.mono(11)).foregroundStyle(th.t)
+                .padding(.top, 4)
+            } else if !warning, info?.opening == true {
+                HStack(spacing: 8) {
+                    Text(verbatim: ">")
+                    Text(verbatim: (panelChinese ? "OPEN" : "起動") + " " + U("otwieram brakujące apki") + "…").lineLimit(1)
+                }
+                .font(PanelFont.mono(11)).foregroundStyle(th.t)
+                .padding(.top, 4)
+            }
+            if warning {
+                PanelLayers(key: "\(tape)|\(reduceMotion)") { layer, size in
+                    // One copy of the line slides left per 9 s; enough copies cover the strip.
+                    let attributes: [NSAttributedString.Key: Any] = [.font: PanelFont.nsUI(11), .kern: 0.66, .foregroundColor: NSColor.black]
+                    let unitW = NSAttributedString(string: tape, attributes: attributes).size().width
+                    let text = NSAttributedString(string: String(repeating: tape, count: Int(size.width / max(unitW, 1)) + 2), attributes: attributes)
+                    let strip = CATextLayer()
+                    strip.string = text
+                    strip.frame = CGRect(x: 0, y: (size.height - text.size().height) / 2, width: text.size().width.rounded(.up), height: text.size().height.rounded(.up))
+                    layer.addSublayer(strip)
+                    if !reduceMotion { strip.add(panelLoop("transform.translation.x", from: 0, to: -unitW, 9), forKey: "run") }
+                }
+                .background(PanelScanned(color: th.e))
+                .frame(height: 18)
+                .padding(.top, 7)
+                .padding(.horizontal, -13)
+            }
         }
+        .padding(.horizontal, 14)
+        .frame(width: 440, height: 76, alignment: .leading)
+        .background(Color.black)
+        .overlay(Canvas { c, size in
+            // Corner marks, 12 × 12 pt, 2 pt lines inside the edge.
+            let w = size.width, h = size.height, a: CGFloat = 12, i: CGFloat = 1
+            var p = Path()
+            p.addLines([CGPoint(x: i, y: a), CGPoint(x: i, y: i), CGPoint(x: a, y: i)])
+            p.addLines([CGPoint(x: w - a, y: i), CGPoint(x: w - i, y: i), CGPoint(x: w - i, y: a)])
+            p.addLines([CGPoint(x: i, y: h - a), CGPoint(x: i, y: h - i), CGPoint(x: a, y: h - i)])
+            p.addLines([CGPoint(x: w - a, y: h - i), CGPoint(x: w - i, y: h - i), CGPoint(x: w - i, y: h - a)])
+            c.stroke(p, with: .color(role), lineWidth: 2)
+        })
     }
 }
 
@@ -522,7 +523,8 @@ final class PanelState: ObservableObject {
         // A minimized or fully covered window is not `.visible` either.
         for name in [NSWindow.didChangeOcclusionStateNotification, NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                let shown = NSApp.isActive && NSApp.windows.contains { $0.occlusionState.contains(.visible) }
+                // Only the main window counts: the status item and the banners are windows too.
+                let shown = NSApp.isActive && NSApp.windows.contains { $0.identifier?.rawValue.contains("main") == true && $0.occlusionState.contains(.visible) }
                 if self?.onScreen != shown { self?.onScreen = shown }
             })
         }
@@ -557,21 +559,40 @@ final class PanelState: ObservableObject {
         let size = (try? h.seekToEnd()) ?? 0
         try? h.seek(toOffset: size > 1500 ? size - 1500 : 0)
         let text = String(decoding: (try? h.readToEnd()) ?? Data(), as: UTF8.self)
-        let lines = Array(text.split(separator: "\n").suffix(3).map { $0.uppercased() })
-        if lines != logTail { logTail = lines }
+        var lines = text.split(separator: "\n").map(String.init)
+        if !(Bundle.main.preferredLocalizations.first?.hasPrefix("pl") ?? true) { lines = lines.compactMap(Self.told) }
+        let tail = Array(lines.suffix(3).map { $0.uppercased() })
+        if tail != logTail { logTail = tail }
+    }
+
+    /// The log is written in Polish: in another language a line shows as its time and what it
+    /// means in the app's words; lines without such words are left out.
+    private static func told(_ line: String) -> String? {
+        let meanings = [("Pilnuję zmian monitorów", "Automat pilnuje monitorów"), ("Zmiana monitorów", "Ten zestaw monitorów jest teraz podłączony"),
+                        ("Brak zapisu", "Brak zapisu"), ("Przywracanie ręczne", "Ręcznie"), ("Metoda:", "Przywracam…"),
+                        ("Po przywróceniu różnice", "Nie wszystko się ułożyło")]
+        guard let end = line.firstIndex(of: "]"),
+              let key = meanings.first(where: { line[line.index(after: end)...].trimmingCharacters(in: .whitespaces).hasPrefix($0.0) })?.1 else { return nil }
+        return line[...end] + " " + String(localized: String.LocalizationValue(key))
     }
 }
 
 // MARK: - Motion pieces
 
-/// No motion: the system's Reduce Motion, the window covered or minimized, or the app not active.
+/// No motion: the system's Reduce Motion (the window off screen only pauses it: `panelPaused`).
 private struct PanelStillKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var panelStill: Bool {
         get { self[PanelStillKey.self] }
         set { self[PanelStillKey.self] = newValue }
     }
+    /// The window covered or minimized, or the app not active: layers hold their motion where it is.
+    var panelPaused: Bool {
+        get { self[PanelPausedKey.self] }
+        set { self[PanelPausedKey.self] = newValue }
+    }
 }
+private struct PanelPausedKey: EnvironmentKey { static let defaultValue = false }
 
 // Smooth motion runs on Core Animation layers: a layer is drawn once and gets one looping
 // animation, so the render server moves it at the display's rate and the app does nothing per
@@ -589,6 +610,7 @@ struct PanelLayers: NSViewRepresentable {
     func updateNSView(_ view: PanelLayerHost, context: Context) {
         view.key = key
         view.build = build
+        view.paused = context.environment.panelPaused
         view.needsLayout = true
     }
 }
@@ -597,6 +619,22 @@ final class PanelLayerHost: NSView {
     var key = ""
     var build: (CALayer, CGSize) -> Void = { _, _ in }
     private var built = ""
+    /// Stops the layer's clock without building again, so the loops go on from where they stood.
+    var paused = false {
+        didSet {
+            guard paused != oldValue, let layer else { return }
+            if paused {
+                layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
+                layer.speed = 0
+            } else {
+                let stopped = layer.timeOffset
+                layer.speed = 1
+                layer.timeOffset = 0
+                layer.beginTime = 0
+                layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - stopped
+            }
+        }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -918,9 +956,10 @@ struct PanelBlinkClock: TimelineSchedule {
 struct PanelBlink: ViewModifier {
     let on: Bool
     @Environment(\.panelStill) private var reduceMotion
+    @Environment(\.panelPaused) private var paused
 
     func body(content: Content) -> some View {
-        if on && !reduceMotion {
+        if on && !reduceMotion && !paused {
             TimelineView(PanelBlinkClock()) { timeline in
                 content.opacity(frac((timeline.date.timeIntervalSinceReferenceDate + 0.01) / 1.2) < 0.55 ? 1 : 0.4)
             }
@@ -936,8 +975,18 @@ extension View {
     /// Zone revealed from the left when the window opens: 0.6 s in 8 steps.
     @ViewBuilder func panelBoot(_ boot: Double, delay: Double) -> some View {
         let p = min(1, max(0, ((boot - delay) / 0.6 * 8).rounded(.down) / 8))
-        // The mask goes once the zone is open: a masked zone is drawn off screen whenever it changes.
-        if p < 1 { mask(Rectangle().padding(-30).scaleEffect(x: p, anchor: .leading)) } else { self }
+        // A rectangle clip, not a mask: a masked zone is drawn off screen whenever it changes. One
+        // branch, so the zone is not built again (its log typed again) when it opens.
+        clipShape(PanelReveal(p: p))
+    }
+}
+
+/// The part of a zone shown while it opens, 30 pt more around for the glow; open, no edge at all.
+struct PanelReveal: Shape {
+    let p: Double
+
+    func path(in r: CGRect) -> Path {
+        p >= 1 ? Path(r.insetBy(dx: -1e5, dy: -1e5)) : Path(CGRect(x: r.minX - 30, y: r.minY - 30, width: (r.width + 60) * p, height: r.height + 60))
     }
 }
 
@@ -1026,17 +1075,20 @@ struct PanelView: View {
             .background(PanelGrid(th: th))
             .overlay(PanelSweep(th: th))
         }
+        .accessibilityHidden(model.panelSettingsOpen)   // VoiceOver stays in the settings while they are open
         .overlay(alignment: .top) {
             if model.panelSettingsOpen {
                 ZStack(alignment: .top) {
                     Color.black.opacity(0.001).onTapGesture { model.panelSettingsOpen = false }   // a click outside closes
                     PanelSettingsWindow(th: th).padding(.top, 92)
                 }
+                .accessibilityAddTraits(.isModal)
             }
         }
         .foregroundStyle(th.t)
         .font(PanelFont.ui())
-        .environment(\.panelStill, systemReduceMotion || !state.onScreen)
+        .environment(\.panelStill, systemReduceMotion)
+        .environment(\.panelPaused, !state.onScreen)
     }
 }
 
@@ -1152,17 +1204,15 @@ struct PanelHeader: View {
                         .lineLimit(1).minimumScaleFactor(0.5).frame(width: 80, height: 42)
                         .panelGlow(th.s, panelGlowStrong)
                     PanelTape(color: th.s, stripe: 6, moving: status.active).frame(width: 30)
+                    let ls = model.layouts(data.key)
+                    let rows = [model.viewed(data.key).flatMap { v in ls.firstIndex { $0.id == v.id } }
+                                    .map { "\(U("Układ")) \($0 + 1)/\(ls.count) " + J(preview ? "閲覧" : "現") } ?? "\(U("Zestaw")): \(number)",
+                                "\(U("Monitory")): \(data.monitors.count)"] + (data.connected ? [J("接続中")] : [])
                     VStack(alignment: .leading, spacing: 0) {
-                        let ls = model.layouts(data.key)
-                        if let v = model.viewed(data.key), let i = ls.firstIndex(where: { $0.id == v.id }) {
-                            Text(verbatim: "\(U("Układ")) \(i + 1)/\(ls.count) " + J(preview ? "閲覧" : "現"))
-                        } else {
-                            Text(verbatim: "\(U("Zestaw")): \(number)")
-                        }
-                        Text(verbatim: "\(U("Monitory")): \(data.monitors.count)")
-                        if data.connected { Text(verbatim: J("接続中")) }
+                        ForEach(rows, id: \.self) { Text(verbatim: $0) }
                     }
-                    .font(PanelFont.mono()).foregroundStyle(th.s).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(PanelFont.mono()).foregroundStyle(th.s).lineLimit(1).minimumScaleFactor(0.85).truncationMode(.tail)
+                    .help(rows.joined(separator: "\n"))
                 }
                 .frame(height: 42)
                 Text(verbatim: name).font(PanelFont.ui(name.count > 22 ? 13 : 15, .bold)).tracking(0.5)
@@ -1193,7 +1243,8 @@ struct PanelHeader: View {
                             Text(verbatim: status.sub).font(PanelFont.mono())
                         }
                     }
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.tail)
+                    .help(status.word + " · " + status.sub)
                     .panelGlow(status.color, panelGlowSoft)   // the word and the line under it
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -1352,6 +1403,15 @@ struct PanelZone: View {
             .onTapGesture(count: 2) { if let id = t.space { DispatchQueue.global().async { _ = goTo(id) } } }
             .simultaneousGesture(TapGesture().onEnded { model.kbTile = nil; model.kbNote = nil; if let id = t.space { model.pickedSpace = id } })
             .help(t.space == nil ? "" : String(localized: "Kliknij dwa razy, żeby przejść do tej przestrzeni"))
+            // VoiceOver as in the normal look: the tile goes to its Space, a missing app opens.
+            .accessibilityAddTraits(t.space != nil ? .isButton : [])
+            .accessibilityAction { if let id = t.space { DispatchQueue.global().async { _ = goTo(id) } } }
+            .accessibilityHint(t.space != nil ? Text("Przejdź do tej przestrzeni") : Text(verbatim: ""))
+            .accessibilityActions {
+                if openable && !model.busy && model.trusted {
+                    Button("Otwórz apkę") { model.restoreNow(openApps: true, only: t.entry.bundleID) }
+                }
+            }
     }
 
     private func tab(_ i: Int, _ m: PanelMonitor) -> some View {
@@ -1423,6 +1483,7 @@ struct PanelTileView: View {
     /// an empty desktop: "PUSTE", dimmed (with desktop windows on).
     private var worst: WindowState? { tile.entry.isDesktop && tile.state == .ok ? tile.windowsWorst : nil }
     private var empty: Bool { tile.entry.isDesktop && tile.state == .ok && tile.windows.isEmpty && desktopWindowsSupported }
+    private var nameColor: Color { tile.state == .moved ? th.w : tile.state == .unsaved ? .black : tile.isError ? th.e : tile.entry.isDesktop ? plaque : .black }
     private var plaque: Color { worst.map { $0 == .missing ? th.e : $0 == .ok ? th.k : th.w } ?? th.k }
 
     static func windowColor(_ s: WindowState, _ th: PanelTheme) -> Color {
@@ -1441,18 +1502,18 @@ struct PanelTileView: View {
                     if worst != nil {
                         PanelNames(names: tile.windowApps, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5)
                     } else {
-                        PanelSlide(text: empty ? U("Puste") : tile.app, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5, on: lit)
+                        PanelSlide(text: empty ? U("Puste") : tile.app, font: PanelFont.ui(13, .bold), measure: PanelFont.nsUI(13), tracking: 0.5, color: nameColor, tiltedAt: 8, on: lit)
                     }
                 }
-                    .foregroundStyle(tile.state == .moved ? th.w : tile.state == .unsaved ? .black : tile.isError ? th.e : tile.entry.isDesktop ? plaque : .black)
+                    .foregroundStyle(nameColor)
                     .opacity(empty ? 0.6 : 1)
                     .padding(.leading, 8).padding(.trailing, open == nil ? 8 : 30)   // the name ends 6 pt before the open segment
                     .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
                     .background(bar)
                     .overlay(alignment: .trailing) { if let open { openSegment(open) } }
-                    .overlay(Rectangle().stroke(keyed ? Color.white : tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
+                    .overlay(Rectangle().stroke(keyed ? (th.e == .white ? th.k : .white) : tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
                 HStack(spacing: 6) {
-                    PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), on: lit)
+                    PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), color: tile.color(th), tiltedAt: 8, on: lit)
                         .foregroundStyle(tile.color(th))
                     if let worst {   // window count and the worst state's mark
                         Text(verbatim: "\(tile.windows.count)" + (worst == .ok ? "" : " " + worst.sign))
@@ -1464,7 +1525,7 @@ struct PanelTileView: View {
             .transformEffect(CGAffineTransform(a: 1, b: -PanelHatch.tilt, c: 0, d: 1, tx: 0, ty: 0))   // bar tilted 5°
             .background(alignment: .top) {
                 if tile.isError {
-                    PanelHatch(color: th.e.opacity(0.3)).frame(height: 22 + PanelHatch.rise).offset(y: -PanelHatch.rise)
+                    PanelHatch(color: th.e.opacity(0.2)).frame(height: 22 + PanelHatch.rise).offset(y: -PanelHatch.rise)
                 }
             }
         }
@@ -1679,6 +1740,9 @@ struct PanelSlide: View {
     let font: Font
     let measure: NSFont   // the same face as `font`
     var tracking: CGFloat = 0
+    let color: Color   // the sliding line is a layer, which does not take the view's foreground style
+    /// The line's x in a bar tilted by SwiftUI, which the layer does not follow: it tilts itself.
+    var tiltedAt: CGFloat? = nil
     let on: Bool
     @Environment(\.panelStill) private var still
 
@@ -1688,14 +1752,34 @@ struct PanelSlide: View {
             let over = max(0, ceil(full) - geo.size.width)
             Group {
                 if on && !still && over > 0 {
-                    let run = Double(over) / 40   // 40 pt/s
-                    Text(verbatim: text).fixedSize()
-                        .keyframeAnimator(initialValue: CGFloat(0), repeating: true) { line, x in line.offset(x: x) } keyframes: { _ in
-                            LinearKeyframe(0, duration: 0.5)
-                            LinearKeyframe(-over, duration: run)
-                            LinearKeyframe(-over, duration: 1.2)
-                            LinearKeyframe(0, duration: run)
+                    PanelLayers(key: "\(text)|\(color)|\(over)") { layer, size in
+                        let string = NSAttributedString(string: text, attributes: [.font: measure, .kern: tracking, .foregroundColor: NSColor(color)])
+                        let line = CATextLayer()
+                        line.string = string
+                        line.frame = CGRect(x: 0, y: ((size.height - string.size().height) / 2).rounded(), width: ceil(full), height: ceil(string.size().height))
+                        let clip = CALayer()   // the line's own frame, tilted with it
+                        clip.frame = CGRect(origin: .zero, size: size)
+                        clip.masksToBounds = true
+                        clip.addSublayer(line)
+                        let tilt = CALayer()
+                        tilt.anchorPoint = .zero
+                        tilt.frame = clip.frame
+                        if let x = tiltedAt {
+                            layer.masksToBounds = false
+                            tilt.sublayerTransform = CATransform3DMakeAffineTransform(CGAffineTransform(a: 1, b: -PanelHatch.tilt, c: 0, d: 1, tx: 0, ty: -PanelHatch.tilt * x))
                         }
+                        tilt.addSublayer(clip)
+                        layer.addSublayer(tilt)
+                        // Waits 0.5 s, slides to its end at 40 pt/s, waits 1.2 s, slides back.
+                        let run = Double(over) / 40, total = 1.7 + 2 * run
+                        let slide = CAKeyframeAnimation(keyPath: "transform.translation.x")
+                        slide.values = [0, 0, -over, -over, 0]
+                        slide.keyTimes = [0, 0.5, 0.5 + run, 1.7 + run, total].map { NSNumber(value: $0 / total) }
+                        slide.duration = total
+                        slide.repeatCount = .infinity
+                        if panelFrameRate > 0 { slide.preferredFrameRateRange = CAFrameRateRange(minimum: panelFrameRate, maximum: panelFrameRate, preferred: panelFrameRate) }
+                        line.add(slide, forKey: "slide")
+                    }
                 } else {
                     Text(verbatim: text).lineLimit(1)
                 }
@@ -2219,7 +2303,7 @@ struct PanelRail: View {
             }
             .frame(maxHeight: .infinity)
             .onAppear { scroll.scrollTo(data.key, anchor: .top) }
-            .onChange(of: data.key) { _, k in withAnimation { scroll.scrollTo(k, anchor: .top) } }
+            .onChange(of: data.key) { _, k in scroll.scrollTo(k, anchor: .top) }
             }
         }
     }
@@ -2264,7 +2348,8 @@ struct PanelRail: View {
                 zone(U("Nadmiar"), data.hasUnsaved, th.w)
                 zone(U("Braki"), data.hasError, th.e)
             }
-            .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.325, d: 1, tx: 6, ty: 0))   // leaning 18°
+            .padding(.trailing, 6.5)   // the lean takes the top 6.5 pt to the right: the top right corner ends at the column's edge
+            .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.325, d: 1, tx: 6.5, ty: 0))   // leaning 18°
         }
     }
 
@@ -2307,7 +2392,7 @@ struct PanelRail: View {
                     layer.addSublayer(cursor)
                 }
                 guard !reduceMotion else { continue }
-                cursor.add(panelSteps("opacity", [1, 0], every: 0.5), forKey: "blink")
+                cursor.add(panelSteps("opacity", [1, 0], every: 0.6), forKey: "blink")
                 let cover = CALayer()
                 cover.backgroundColor = NSColor.black.cgColor
                 cover.anchorPoint = .zero
@@ -2350,7 +2435,8 @@ struct PanelRail: View {
                 Spacer(minLength: 4)
                 Text(verbatim: summary).font(PanelFont.mono(10)).foregroundStyle(on ? .black : th.t)
             }
-            .lineLimit(1).minimumScaleFactor(0.7)
+            .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.tail)
+            .help(J("設定") + " " + U("Ustawienia") + " · " + summary)
             .foregroundStyle(on ? .black : color)
             .padding(.horizontal, 8)
             .frame(height: 24)
@@ -2381,7 +2467,7 @@ struct PanelRail: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Spacer(minLength: 0)
                     Text(verbatim: U("Zapisz obecny układ")).font(PanelFont.ui(18, .bold)).tracking(1.4).lineLimit(1).minimumScaleFactor(0.6)
-                        .strikethrough(preview).opacity(preview ? 0.4 : 1)
+                        .strikethrough(preview).opacity(here && !preview ? 1 : 0.4)
                     Text(verbatim: J("保存") + (preview ? " · " + U("Tylko wybrany układ") : selectedName.map { " · " + U("Nadpisuje „\($0)”") } ?? ""))
                         .font(PanelFont.mono())
                 }
@@ -2390,7 +2476,7 @@ struct PanelRail: View {
                 .frame(maxWidth: .infinity, minHeight: 70, maxHeight: 70, alignment: .leading)
                 .background(PanelScanned(color: state.armed || hot ? th.s : .black))
                 .overlay(PanelGlow(on: hot && state.armed, shape: Rectangle()))
-                .overlay(Rectangle().strokeBorder(th.s, style: StrokeStyle(lineWidth: 1.5, dash: preview ? [4, 3] : [])))
+                .overlay(Rectangle().strokeBorder(th.s, style: StrokeStyle(lineWidth: 1.5, dash: preview ? [4, 3] : [])).opacity(here && !preview ? 1 : 0.4))
                 .overlay(alignment: .top) {
                     if !state.armed {
                         PanelTape(color: th.s, stripe: 8, period: 0.9, moving: !preview)
@@ -2400,40 +2486,44 @@ struct PanelRail: View {
                             }
                             .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1.5))
                             .frame(height: 24)
+                            .opacity(here && !preview ? 1 : 0.4)
                     }
                 }
                 .contentShape(Rectangle())
             } }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelUndimmed())
             .disabled(!here || preview)
-            .opacity(here ? 1 : 0.4)
             .accessibilityHint(state.armed ? "" : U("Osłona · podnieś"))
             Button { restore(false) } label: { PanelHot(enabled: canRestore) { hot in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: model.busy ? U("Przywracam…") : U("Przywróć")).font(PanelFont.ui(22, .bold)).tracking(1.8)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .opacity(canRestore ? 1 : 0.4)
                     Text(verbatim: (J("復元") + " · ") + (!here ? U("Tylko podłączony zestaw") : !model.trusted ? U("Wymaga uprawnienia Dostępność dla tej apki")
                                                : preview ? U("Wczytaj „\(viewed.map { model.name(of: $0) } ?? "")”")
                                                : differs ? U("Układ z zapisu") : data.hasSave ? U("Układ zgodny") : U("Brak zapisu")))
                         .font(PanelFont.mono())
+                        .foregroundStyle(here ? (differs && !model.busy || hot ? .black : restoreColor) : th.s)   // why it is off: not dimmed
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
-                .lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(differs && !model.busy || hot ? .black : restoreColor)
                 .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56, alignment: .leading)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                 .background(PanelScanned(color: differs && !model.busy || hot ? th.k : .black))
                 .overlay(PanelGlow(on: hot && differs, shape: Rectangle()))
-                .overlay(Rectangle().strokeBorder(restoreColor, lineWidth: differs || model.busy ? 1.5 : 1))
+                .overlay(Rectangle().strokeBorder(restoreColor, lineWidth: differs || model.busy ? 1.5 : 1).opacity(canRestore ? 1 : 0.4))
                 .contentShape(Rectangle())
             } }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelUndimmed())
             .disabled(!canRestore)
-            .opacity(here ? 1 : 0.4)
             Button { restore(true) } label: { PanelHot(enabled: canRestore) { hot in
                 Text(verbatim: U("Przywróć z brakującymi")).font(PanelFont.ui(15, .bold)).tracking(1.2)
-                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .lineLimit(2).minimumScaleFactor(0.85)
                     .foregroundStyle(hot ? .black : restoreColor)
                     .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     .background(PanelScanned(color: hot ? th.k : .black))
                     .overlay(Rectangle().strokeBorder(restoreColor, lineWidth: 1))
                     .contentShape(Rectangle())
@@ -2444,6 +2534,12 @@ struct PanelRail: View {
             .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")
         }
     }
+}
+
+/// A plain button that is not dimmed when off: the panel dims the title and frame itself, and
+/// keeps the line that says why at full strength.
+private struct PanelUndimmed: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 // MARK: - Settings window (design RU)
@@ -2518,6 +2614,8 @@ struct PanelSettingsWindow: View {
         }
         .frame(width: 760, height: 470)
         .background(Color.black)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name(section))
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(th.s, lineWidth: 1.5).shadow(color: th.s.opacity(0.6), radius: 5))
         .contentShape(Rectangle())
@@ -2633,7 +2731,8 @@ struct PanelSettingsWindow: View {
                     lineView(line, index: offsets[gi] + li)
                 }
                 if let note = g.note {
-                    Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).padding(.leading, 12).padding(.top, 2)
+                    Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).lineSpacing(3)
+                        .frame(maxWidth: 520, alignment: .leading).padding(.leading, 12).padding(.top, 2)
                 }
             }
         }
@@ -2643,13 +2742,14 @@ struct PanelSettingsWindow: View {
         let on = chosen.row == index
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(verbatim: l.label).font(PanelFont.ui(12, .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: l.label).font(PanelFont.ui(12, .semibold)).tracking(0.5).lineLimit(1).minimumScaleFactor(0.85)
                     .foregroundStyle(on ? th.k : th.t)
                 Spacer(minLength: 8)
                 value(l, index: index)
             }
             if let note = l.note {
-                Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "// " + note).font(PanelFont.mono()).foregroundStyle(th.s).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 520, alignment: .leading)
             }
             if let warn = l.warn {
                 Text(verbatim: "!! " + warn).font(PanelFont.mono()).foregroundStyle(th.e).fixedSize(horizontal: false, vertical: true)
@@ -2658,6 +2758,8 @@ struct PanelSettingsWindow: View {
         .padding(.vertical, 5).padding(.leading, 10).padding(.trailing, 4)
         .background(on ? th.k.opacity(0.08) : .clear)
         .overlay(alignment: .leading) { (on ? th.k : th.s).frame(width: on ? 2 : 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(l.label)
     }
 
     @ViewBuilder private func value(_ l: Line, index: Int) -> some View {
@@ -2675,6 +2777,7 @@ struct PanelSettingsWindow: View {
                     } }
                     .buttonStyle(.plain)
                     .disabled(!enabled)
+                    .accessibilityLabel(option)
                     .accessibilityAddTraits(i == picked ? .isSelected : [])
                 }
             }
@@ -2690,8 +2793,9 @@ struct PanelSettingsWindow: View {
                         .panelBlink(recording)
                 } }
                 .buttonStyle(.plain)
+                .accessibilityLabel(recording ? String(localized: "Naciśnij skrót…") : keys ?? String(localized: "Bez skrótu"))
                 if let clear {
-                    Button(action: clear) { Text(verbatim: "✕").foregroundStyle(th.s) }
+                    Button(action: clear) { Text(verbatim: "✕").foregroundStyle(th.s).frame(width: 22, height: 22).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Usuń skrót")
                 }
@@ -2723,7 +2827,9 @@ struct PanelSettingsWindow: View {
             guard Self.sections.indices.contains(i) else { return .handled }   // the ends stay, like the window's arrows
             settingsTab = Self.sections[i]
             chosen.row = nil
+            announce(name(Self.sections[i]))
         case .tab:
+            guard !NSWorkspace.shared.isVoiceOverEnabled else { return .ignored }   // VoiceOver moves between the lines itself
             let stops = lines.indices.filter { lines[$0].picks }
             guard !stops.isEmpty else { return .handled }
             if press.modifiers.contains(.shift) {
@@ -2731,6 +2837,7 @@ struct PanelSettingsWindow: View {
             } else {
                 chosen.row = stops.first { $0 > (chosen.row ?? -1) } ?? stops.first
             }
+            if let r = chosen.row { announce(lines[r].label + ", " + spoken(lines[r])) }
         case .leftArrow, .rightArrow:
             guard let r = chosen.row, lines.indices.contains(r), case let .options(options, picked, off, pick) = lines[r].kind else { return .handled }
             let step = press.key == .leftArrow ? -1 : 1
@@ -2748,6 +2855,21 @@ struct PanelSettingsWindow: View {
             return .ignored
         }
         return .handled
+    }
+
+    /// What a line is set to, said after its label.
+    private func spoken(_ l: Line) -> String {
+        switch l.kind {
+        case let .options(options, picked, _, _): options.indices.contains(picked) ? options[picked] : ""
+        case let .keys(keys, _, _, _): keys ?? String(localized: "Bez skrótu")
+        case let .button(title, _): title
+        case let .state(ok): ok ? "OK" : String(localized: "Brak")
+        }
+    }
+
+    private func announce(_ text: String) {
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     // MARK: Sections
@@ -2881,7 +3003,7 @@ struct PanelSettingsWindow: View {
             Line(label: U("Język") + " " + J("言語"),
                  kind: .options(languages.map { String($0.prefix(2)).uppercased() }, picked: languages.firstIndex { language.hasPrefix($0) } ?? -1,
                                 off: model.busy ? [0, 1, 2, 3] : [], pick: { setAppLanguage(languages[$0]) }),
-                 note: String(localized: "Zmiana uruchamia apkę ponownie")),
+                 note: String(localized: "Nowy język działa po ponownym uruchomieniu SpaceDock.")),
             Line(label: U("Wygląd") + " " + J("外観"),
                  kind: .options([U("Zwykły"), U("Neon")], picked: 1, pick: { i in
                      guard i == 0 else { return }   // the settings follow the look: the normal window, same section
@@ -3024,20 +3146,26 @@ struct PanelLayoutRow: View {
             .contentShape(Rectangle())
         }
         .onTapGesture { if !editing { model.viewedID = layout.id } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(viewed ? .isSelected : [])
+        .accessibilityElement(children: editing ? .contain : .combine)
+        .accessibilityAddTraits(viewed ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { if !editing { model.viewedID = layout.id } }
     }
 
     /// Dashed field "NAME IT"; leaving it saves (shared rules: Model.commitDraft).
     private func field(_ color: Color) -> some View {
-        TextField(U("Nadaj nazwę"), text: Binding(get: { model.draft(layout) }, set: { model.drafts[layout.id] = $0 }),
+        let t = model.draft(layout).trimmingCharacters(in: .whitespaces)
+        let error = !model.draftInvalid(key, layout) ? nil
+            : t.isEmpty ? String(localized: "Wpisz nazwę układu.") : String(localized: "Ten zestaw ma już układ „\(t)”. Wpisz inną nazwę.")
+        return TextField(U("Nadaj nazwę"), text: Binding(get: { model.draft(layout) }, set: { model.drafts[layout.id] = $0 }),
                   onEditingChanged: { editing in if !editing { model.commitDraft(key, layout, keepIfBad: false) } },
                   onCommit: { model.commitDraft(key, layout, keepIfBad: true) })
             .textFieldStyle(.plain)
             .font(PanelFont.ui(11, .bold))
             .padding(.horizontal, 3)
             .frame(height: 15)
-            .overlay(Rectangle().strokeBorder(model.draftInvalid(key, layout) ? th.e : color, style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
+            .overlay(Rectangle().strokeBorder(error != nil ? th.e : color, style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
+            .accessibilityValue(error.map { model.draft(layout) + ", " + $0 } ?? model.draft(layout))   // the red border alone says nothing to VoiceOver
+            .help(error ?? "")
             .onExitCommand { model.renaming = nil; model.drafts[layout.id] = nil }
             .focused($focused)
             .onAppear { focusAtEnd($focused) }
@@ -3114,7 +3242,7 @@ struct PanelNameSheet: View {
                 .frame(height: 26)
                 .overlay(Rectangle().strokeBorder(taken ? th.e : th.t, lineWidth: 1))
                 .onSubmit(save)
-            if taken { Text(verbatim: "✕ " + U("Ten zestaw ma już układ „\(t)”.")).font(PanelFont.mono()).foregroundStyle(th.e) }
+            if taken { Text(verbatim: "✕ " + U("Ten zestaw ma już układ „\(t)”. Wpisz inną nazwę.")).font(PanelFont.mono()).foregroundStyle(th.e) }
             HStack(spacing: 8) {
                 Spacer()
                 panelDialogButton(U("Anuluj"), th.t, filled: false) { model.naming = nil }.keyboardShortcut(.cancelAction)

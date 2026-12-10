@@ -163,12 +163,27 @@ działają tylko na wybranym układzie. Ustalenia i design:
   - Test: `--args -guideStep N` pokazuje krok N. `--args -guideShot <folder>` przechodzi wszystkie
     kroki, zapisuje `step-N.png` (okno z dymkiem, własne okna apki, bez uprawnienia do nagrywania
     ekranu) i zamyka apkę. Z `-AppleLanguages "(es)"` w innym języku.
+- **Po przeglądzie designu (2026-12-10):**
+  - okno główne zostaje z własnym wierszem tytułu (systemowy pasek z przyciskami na pasku narzędzi
+    był wypróbowany i wycofany); Zapisz / Przywróć / Przywróć z brakującymi schodzą pod tytuł układu,
+    gdy okno jest za wąskie (`ViewThatFits`);
+  - zapis bez pytania „Nadpisać…?”: poprzedni zapis wraca przez ⌘Z („Zapis układu”); bez okna na
+    ekranie krótki napis „Zapisano „…””;
+  - baner przywracania liczy kroki („n z N” i pasek przy pełnym ekranie, „Krok n” przy przeciąganiu;
+    `restoreStep` w `main.swift`);
+  - zmiana języka pyta „Uruchomić SpaceDock ponownie?” (Później = nowy język od następnego startu);
+  - usuwanie układu: Return = Anuluj;
+  - kolory stanu w jasnym trybie ciemniejsze dla kontrastu (`Color.ok/warn/bad/new/moved`);
+  - VoiceOver: ogłasza strzałki, kroki przewodnika i sekcje konsoli neon, akcje na kafelkach;
+  - neon: taśmy banera i napis na kafelku chodzą w Core Animation, panel zasłonięty pauzuje
+    animacje bez przebudowy (`panelPaused`).
 
 Testy z uprawnieniem apki: `tools/run-in-app.sh <komenda>` (np. `restore-drag`, `mcbars`, `mcmove`).
 Języki: polski (tekst w kodzie jest kluczem), angielski, hiszpański, chiński uproszczony, w
 `Localization/<język>.lproj` (`Localizable.strings` + `.stringsdict` z odmianą „N przestrzeni”).
 Apka idzie za językiem systemu; inny tylko dla niej: Ustawienia → Ogólne → Język i region → Aplikacje.
-Nowy napis w UI = nowy klucz we wszystkich trzech `Localizable.strings`. Log zostaje po polsku.
+Nowy napis w UI = nowy klucz we wszystkich trzech `Localizable.strings`. Log zostaje po polsku. Ogon logu
+w neon w innym języku pokazuje przetłumaczone odpowiedniki znanych wierszy (reszta pominięta).
 
 ### Lokalny certyfikat (raz)
 Uprawnienie Dostępność jest przypięte do podpisu apki. Przy podpisie ad-hoc każda przebudowa je

@@ -36,8 +36,8 @@ final class Guide {
 
     struct Step {
         let anchor: GuideAnchor
-        let title: LocalizedStringKey
-        let text: LocalizedStringKey
+        let title: String   // keys (the Polish text): VoiceOver reads them out too, so not LocalizedStringKey
+        let text: String
         var settingsTab: String? = nil   // a step in the Settings window, in this sidebar section
         var edge: NSRectEdge = .maxX
     }
@@ -169,6 +169,8 @@ final class Guide {
             if let v = self.anchors[s.anchor]?.view, let w = v.window, w.isVisible, v.bounds.width > 0 {
                 w.makeKeyAndOrderFront(nil)
                 p.show(relativeTo: v.bounds, of: v, preferredEdge: s.edge)
+                // VoiceOver stays where it was when a bubble opens: it says the bubble instead.
+                speak(String(localized: "\(self.index + 1) z \(self.shown.count). \(NSLocalizedString(s.title, comment: "")). \(NSLocalizedString(s.text, comment: ""))"))
                 if let dir = UserDefaults.standard.string(forKey: "guideShot") {   // `-guideShot <folder>`: every step into a picture
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                         let ids = [p.contentViewController?.view.window?.windowNumber ?? 0, w.windowNumber].map { CGWindowID($0) }   // front first
@@ -225,21 +227,21 @@ private struct GuideStepView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(verbatim: "\(number)")
-                    .font(.headline)
+                    .font(.headline.monospacedDigit())
                     .foregroundStyle(.white)
                     .frame(width: 24, height: 24)
                     .background(Circle().fill(Color.accentColor))
                     .accessibilityHidden(true)
-                Text(step.title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(LocalizedStringKey(step.title)).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Text("\(number) z \(count)").font(.caption).foregroundStyle(.secondary).fixedSize()
+                Text("\(number) z \(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
-            Text(step.text)
+            Text(LocalizedStringKey(step.text))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if step.anchor == .permission {
                 if model.trusted {
-                    Label("Uprawnienie nadane", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Uprawnienie nadane", systemImage: "checkmark.circle.fill").foregroundStyle(Color.ok)
                 } else {
                     Button("Nadaj uprawnienie…") { model.requestAccess() }
                 }

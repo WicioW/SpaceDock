@@ -10,7 +10,7 @@
 "Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "请勿触碰鼠标或键盘，需要几秒钟。";
 "Biurko" = "桌面";
 "Teraz: %@" = "当前：%@";
-"Automat wyłączony: brak uprawnienia Dostępność" = "自动功能已关闭：缺少辅助功能权限";
+"Automat wyłączony: brak uprawnienia Dostępność" = "监视已关闭：缺少辅助功能权限";
 "Pokaż okno" = "显示窗口";
 "Przywróć" = "恢复";
 "Zapisz obecny układ" = "保存当前布局";
@@ -200,7 +200,7 @@
 "Usunąć układ?" = "删除布局？";
 "poz." = "位置";
 "skrót" = "快捷键";
-"Automat i przywracanie" = "自动与恢复";
+"Automat i przywracanie" = "监视与恢复";
 "System" = "系统";
 "Zamknij" = "关闭";
 "Esc · zamyka · zmiany działają od razu" = "Esc · 关闭 · 更改立即生效";
@@ -273,13 +273,13 @@
 /* Settings window with a sidebar */
 "O aplikacji" = "关于";
 "Brak uprawnienia Dostępność" = "缺少辅助功能权限";
-"Automat i zapis" = "自动功能与保存";
+"Automat i zapis" = "监视与保存";
 "Jak układam przestrzenie" = "如何恢复空间";
 "Działają z każdej apki" = "在任何应用中都可用";
 "Język i motyw" = "语言与主题";
-"Automat" = "自动功能";
+"Automat" = "显示器监视";
 "Uprawnienie Dostępność nadane." = "已授予辅助功能权限。";
-"Automat wyłączony" = "自动功能已关闭";
+"Automat wyłączony" = "监视已关闭";
 "Bez uprawnienia Dostępność SpaceDock nie przestawia przestrzeni." = "没有辅助功能权限，SpaceDock 无法移动空间。";
 "Po przywróceniu" = "恢复之后";
 "Akcje" = "操作";
@@ -296,7 +296,7 @@
 "Przestawia" = "仅移动";
 "Z apkami" = "含应用";
 "akcja" = "操作";
-"automat" = "自动功能";
+"automat" = "监视";
 "sekcja" = "分区";
 "uprawnienie" = "权限";
 "wartość" = "值";
@@ -307,3 +307,18 @@
 /* Update waiting: blue menu bar icon */
 "SpaceDock, dostępna aktualizacja" = "SpaceDock，有可用更新";
 "Zainstaluj wersję %@…" = "安装版本 %@…";
+
+/* Design review fixes (2026-12-10) */
+"Uruchomić SpaceDock ponownie?" = "要重新启动 SpaceDock 吗？";
+"Nowy język działa po ponownym uruchomieniu SpaceDock." = "新语言将在 SpaceDock 重新启动后生效。";
+"Uruchom ponownie" = "重新启动";
+"Później" = "稍后";
+"Zapisano „%@”" = "已保存“%@”";
+"Zapis układu" = "保存布局";
+"Tego nie da się cofnąć. „%@” przejdzie z pozycji %lld na %lld." = "此操作无法撤销。“%@”将从位置 %lld 移到 %lld。";
+"Nie wszystko się ułożyło. Różnice: %lld · szczegóły w oknie SpaceDock" = "部分空间未能归位。差异：%lld · 详情见 SpaceDock 窗口";
+"Ten zestaw ma już układ „%@”. Wpisz inną nazwę." = "此组合已有名为“%@”的布局。请换一个名称。";
+"Wpisz nazwę układu." = "请输入布局名称。";
+"%lld z %lld. %@. %@" = "第 %lld 步，共 %lld 步。%@。%@";
+"Zestaw › układ › monitor od lewej › przestrzeń" = "显示器组合 › 布局 › 从左数的显示器 › 空间";
+"Układam przestrzenie… „%@”" = "正在排列空间…“%@”";

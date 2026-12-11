@@ -51,7 +51,11 @@ Requires macOS 15 or later. The fastest restore method needs macOS 26; older sys
 1. Download [SpaceDock.dmg](../../releases/latest/download/SpaceDock.dmg) (latest version; all
    versions in [Releases](../../releases)) and drag `SpaceDock.app` to `/Applications`.
 2. Open it, click **Grant Permission…** in SpaceDock's window and turn SpaceDock on in
-   **System Settings → Privacy & Security → Accessibility**.
+   **System Settings → Privacy & Security → Accessibility** (on macOS 27: **Device Control and
+   Data Access**).
+
+Releases before 0.4.4 are not notarized: macOS blocks their first launch until you click
+**Open Anyway** in **System Settings → Privacy & Security**.
 
 Or with [Homebrew](https://brew.sh):
 ```bash

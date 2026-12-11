@@ -46,9 +46,9 @@ private struct DMGBackground: View {
             let text = Color(red: 0.87, green: 0.9, blue: 0.96), dim = Color(red: 0.6, green: 0.65, blue: 0.75)
             var y: CGFloat = 262
             c.draw(Text("First launch").font(.system(size: 14, weight: .semibold)).foregroundColor(text), at: CGPoint(x: 60, y: y), anchor: .leading)
-            for line in ["1.  Drag SpaceDock to Applications and open it.",
-                         "2.  Click Grant Permission… and turn SpaceDock on",
-                         "     in System Settings → Privacy & Security → Accessibility."] {
+            for line in ["1.  Drag SpaceDock to Applications and open it. macOS asks once: click Open.",
+                         "2.  Click Grant Permission… and turn SpaceDock on in Privacy & Security",
+                         "     → Accessibility (on macOS 27: Device Control and Data Access)."] {
                 y += 24
                 c.draw(Text(line).font(.system(size: 13)).foregroundColor(text), at: CGPoint(x: 60, y: y), anchor: .leading)
             }

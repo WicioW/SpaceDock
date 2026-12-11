@@ -306,6 +306,7 @@
 
 /* Update waiting: blue menu bar icon */
 "SpaceDock, dostępna aktualizacja" = "SpaceDock, update available";
+"SpaceDock, brak uprawnienia Dostępność" = "SpaceDock, no Accessibility permission";
 "Zainstaluj wersję %@…" = "Install Version %@…";
 
 /* Design review fixes (2026-12-10) */

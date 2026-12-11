@@ -835,7 +835,7 @@ struct SpacesApp: App {
         MenuBarExtra {
             MenuContent().environmentObject(model)
         } label: {
-            MenuBarIcon()
+            MenuBarIcon(trusted: model.trusted)
         }
     }
 }
@@ -843,6 +843,7 @@ struct SpacesApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)   // LSUIElement: starts with no Dock icon or app menu
+        resetStaleAccessibility()
         menuCheckboxes()
         _ = Updates.controller   // starts the daily update check
         // `-bannerTest warn|info|open`: the restore banner at once and for good (until the app
@@ -854,6 +855,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// After 0.4.3 → Developer ID the old Accessibility entry stays on in System Settings but no
+    /// longer matches the app's signature, and macOS does not ask again while it is there. Once,
+    /// only while the permission is missing: remove our entry, so Grant Permission… asks anew.
+    /// shortcut: one flag for one certificate change; a later change needs a new key.
+    private func resetStaleAccessibility() {
+        let key = "staleAccessibilityReset"
+        guard let id = Bundle.main.bundleIdentifier, !UserDefaults.standard.bool(forKey: key), !AXIsProcessTrusted() else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", "Accessibility", id]
+        do { try p.run(); p.waitUntilExit(); log("Dostępność: stary wpis usunięty (tccutil, kod \(p.terminationStatus))") }
+        catch { log("Dostępność: tccutil nie ruszył: \(error)") }
+    }
 
     /// The menu bar menu's "Automatycznie" switches: a box in the tick column, empty when off. A
     /// menu's tick shows only when on, so an option that is off did not look like one, and SwiftUI
@@ -910,13 +926,18 @@ struct MenuContent: View {
     @AppStorage("autoRestore") private var autoRestore = true
 
     var body: some View {
+        // First, so the orange menu bar icon is explained where the menu opens.
+        if !model.trusted {
+            Section("Automat wyłączony: brak uprawnienia Dostępność") {
+                Button { model.requestAccess() } label: { Label("Nadaj uprawnienie…", systemImage: "exclamationmark.triangle.fill") }
+            }
+        }
         Text("Teraz: \(model.title(model.current))")
         if model.differs(model.current) {
             Label(model.status(model.current), systemImage: "exclamationmark.triangle")
         } else {
             Text(model.status(model.current))
         }
-        if !model.trusted { Text("Automat wyłączony: brak uprawnienia Dostępność") }
         Divider()
         let layouts = model.layouts(model.current)
         if !layouts.isEmpty {

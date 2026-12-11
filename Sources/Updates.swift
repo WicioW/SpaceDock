@@ -42,8 +42,10 @@ final class UpdateNotice: NSObject, SPUUpdaterDelegate {
     }
 }
 
-/// The menu bar icon, blue while a newer version waits.
+/// The menu bar icon: orange without the Accessibility permission (the automat is off), else
+/// blue while a newer version waits.
 struct MenuBarIcon: View {
+    var trusted: Bool
     @AppStorage(UpdateNotice.key) private var found = ""
 
     var body: some View {
@@ -51,8 +53,9 @@ struct MenuBarIcon: View {
         // The "Template" suffix makes AppKit treat it as a template image (recolored for the bar).
         // Outside the bundle (swift run) there is no resource, so fall back to a system symbol.
         let icon = NSImage(named: "MenuBarIconTemplate") ?? NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: nil)!
-        Image(nsImage: newer ? Self.tinted(icon, .systemBlue) : icon)
-            .accessibilityLabel(newer ? String(localized: "SpaceDock, dostępna aktualizacja") : "SpaceDock")
+        Image(nsImage: !trusted ? Self.tinted(icon, .systemOrange) : newer ? Self.tinted(icon, .systemBlue) : icon)
+            .accessibilityLabel(!trusted ? String(localized: "SpaceDock, brak uprawnienia Dostępność")
+                                : newer ? String(localized: "SpaceDock, dostępna aktualizacja") : "SpaceDock")
     }
 
     /// A copy in one color, not a template, so the bar keeps the color.

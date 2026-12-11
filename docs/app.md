@@ -243,14 +243,13 @@ tę wersję”; po instalacji przestaje być nowsza. Podgląd bez aktualizacji:
   nigdy użyta drugi raz. Skrypt podpisuje zip (`sign_update`) i pisze `dist/appcast.xml` z jedną
   pozycją (najnowszą); `--publish` dołącza go do wydania i aktualizuje cask w tapie Homebrew
   (`tools/update-cask.sh`, suma SHA-256 brana z opublikowanego wydania). Kroki: docs/release.md.
-- **Test lokalny:** zainstalować starszą wersję z kanałem na `localhost`, zbudować nowszą z
-  adresami na `localhost` i podać `dist/` serwerem:
-  ```bash
-  SPACEDOCK_VERSION=0.1.0 SPACEDOCK_FEED=http://localhost:8765/appcast.xml tools/make-app.sh
-  SPACEDOCK_FEED=http://localhost:8765/appcast.xml SPACEDOCK_DOWNLOADS=http://localhost:8765 tools/release.sh 0.1.1
-  python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
-  ```
-  Potem w apce „Sprawdź aktualizacje…”. Na koniec `tools/make-app.sh` (prawdziwy adres).
+- **Test lokalny:** `tools/release.sh <wersja>` (bez `--publish`: podpis, notaryzacja, `dist/`),
+  potem `tools/test-update.sh <stary tag> [stara wersja]`. Skrypt buduje starą wersję z kanałem na
+  `localhost`, odkłada zainstalowaną apkę na bok (ścieżkę wypisuje), podaje zip z `dist/` jako
+  aktualizację i czeka (Ctrl-C kończy). W apce „Sprawdź aktualizacje…”. Dwa przypadki:
+  `v0.4.3` (stary certyfikat → Developer ID: apka sama usuwa stary wpis Dostępność, uprawnienie
+  nadaje się od nowa) i `HEAD 0.4.3` (Developer ID → Developer ID: uprawnienie zostaje).
+  Po teście w `~/Applications` jest apka z `dist/` (prawdziwy adres kanału).
 
 ## Plan budowy
 

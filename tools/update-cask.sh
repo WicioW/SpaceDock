@@ -41,11 +41,6 @@ cask "spacedock" do
     "~/Library/Logs/SpaceDock.log",
     "~/Library/Preferences/io.github.wiciow.spacedock.plist",
   ]
-
-  caveats <<~EOS
-    SpaceDock is not notarized by Apple. On first launch macOS says it can't verify the app:
-    click Done, then System Settings → Privacy & Security → Open Anyway.
-  EOS
 end
 RUBY
 echo "Cask: dist/spacedock.rb ($VERSION)"

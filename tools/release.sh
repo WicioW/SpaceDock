@@ -1,7 +1,9 @@
 #!/bin/sh
 # Builds a release in dist/: universal SpaceDock.app (Apple Silicon + Intel) signed with the
-# SpaceDock certificate, SpaceDock-<version>.zip and .dmg (drag to Applications) with SHA-256 sums,
-# and appcast.xml for in-app updates (Sparkle; the zip signed with the EdDSA key in the Keychain).
+# Developer ID Application certificate, a signed .dmg (drag to Applications) notarized by Apple and
+# stapled (the app inside stapled too), SpaceDock-<version>.zip of that app, SHA-256 sums, and
+# appcast.xml for in-app updates (Sparkle; the zip signed with the EdDSA key in the Keychain).
+# Notarization: the notarytool profile SPACEDOCK_NOTARY_PROFILE (default "notary"), docs/release.md.
 #   tools/release.sh 0.1.0             build only
 #   tools/release.sh 0.1.0 --publish   also create GitHub release v0.1.0 with gh (public!)
 # Every release must be signed with the same certificate, or users lose the Accessibility
@@ -10,8 +12,9 @@ set -e
 cd "$(dirname "$0")/.."
 VERSION="$1"
 [ -n "$VERSION" ] || { echo "Użycie: tools/release.sh <wersja> [--publish]"; exit 1; }
-IDENTITY="${SPACEDOCK_SIGN_IDENTITY:-SpaceDock}"
-security find-certificate -c "$IDENTITY" >/dev/null 2>&1 || { echo "Brak certyfikatu \"$IDENTITY\" (docs/app.md)"; exit 1; }
+IDENTITY="${SPACEDOCK_SIGN_IDENTITY:-Developer ID Application}"
+PROFILE="${SPACEDOCK_NOTARY_PROFILE:-notary}"
+security find-identity -v -p codesigning | grep -qF "$IDENTITY" || { echo "Brak certyfikatu \"$IDENTITY\" (docs/release.md)"; exit 1; }
 # Without the update key the app would ship without an updater, and its users would stay on it.
 [ -s assets/sparkle-public-key.txt ] || { echo "Brak assets/sparkle-public-key.txt (docs/app.md, aktualizacje)"; exit 1; }
 SIGN_UPDATE=.build/sparkle-tools/bin/sign_update
@@ -20,21 +23,35 @@ SIGN_UPDATE=.build/sparkle-tools/bin/sign_update
 DOWNLOADS="${SPACEDOCK_DOWNLOADS:-https://github.com/WicioW/SpaceDock/releases/download/v$VERSION}"
 
 rm -rf dist
-SPACEDOCK_OUT="$PWD/dist" SPACEDOCK_VERSION="$VERSION" SPACEDOCK_UNIVERSAL=1 tools/make-app.sh
+SPACEDOCK_OUT="$PWD/dist" SPACEDOCK_VERSION="$VERSION" SPACEDOCK_UNIVERSAL=1 SPACEDOCK_SIGN_IDENTITY="$IDENTITY" SPACEDOCK_TIMESTAMP=1 tools/make-app.sh
 APP=dist/SpaceDock.app
-codesign --verify --strict "$APP"
+codesign --verify --strict --deep "$APP"   # --deep only to check the nested code, never to sign
 codesign -dvv "$APP" 2>&1 | grep -q "Authority=$IDENTITY" || { echo "Podpis nie jest \"$IDENTITY\""; exit 1; }
+codesign -dvv "$APP" 2>&1 | grep -q "flags=.*runtime" || { echo "Brak hardened runtime"; exit 1; }
 echo "Architektury: $(lipo -archs "$APP/Contents/MacOS/spaces-layout")"
-
-ZIP="dist/SpaceDock-$VERSION.zip"
-ditto -c -k --keepParent "$APP" "$ZIP"   # ditto keeps the signature intact (zip may not)
-(cd dist && shasum -a 256 "SpaceDock-$VERSION.zip" > "SpaceDock-$VERSION.zip.sha256")
-cat "$ZIP.sha256"
 
 DMG="dist/SpaceDock-$VERSION.dmg"
 tools/make-dmg.sh "$APP" "$DMG" "SpaceDock $VERSION"   # shuttle background, first-launch steps
+codesign --force --timestamp -s "$IDENTITY" "$DMG"
+# Notarizing the DMG covers the app inside (its ticket is looked up by the app's code hash).
+RESULT="$(xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait 2>&1)" || true
+echo "$RESULT"
+if ! echo "$RESULT" | grep -q "status: Accepted"; then
+    ID="$(echo "$RESULT" | awk '/^ *id:/ { print $2; exit }')"
+    [ -n "$ID" ] && xcrun notarytool log "$ID" --keychain-profile "$PROFILE"
+    echo "Notaryzacja nieudana"; exit 1
+fi
+xcrun stapler staple "$DMG"
+xcrun stapler staple "$APP"   # the zip below (Sparkle updates) carries the ticket too, offline
+spctl -a -vvv -t install "$DMG" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID" || { echo "DMG: Gatekeeper nie widzi notaryzacji"; exit 1; }
+spctl -a -vvv "$APP" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID" || { echo "Apka: Gatekeeper nie widzi notaryzacji"; exit 1; }
 (cd dist && shasum -a 256 "SpaceDock-$VERSION.dmg" > "SpaceDock-$VERSION.dmg.sha256")
 cat "$DMG.sha256"
+
+ZIP="dist/SpaceDock-$VERSION.zip"
+ditto -c -k --keepParent "$APP" "$ZIP"   # ditto keeps the signature and the stapled ticket intact (zip may not)
+(cd dist && shasum -a 256 "SpaceDock-$VERSION.zip" > "SpaceDock-$VERSION.zip.sha256")
+cat "$ZIP.sha256"
 
 # One item, the newest version: every older version updates straight to it.
 SIGNATURE="$("$SIGN_UPDATE" --account spacedock "$ZIP")"   # sparkle:edSignature="…" length="…"
@@ -61,9 +78,10 @@ if [ "$2" = "--publish" ]; then
     # The same DMG under a name that never changes: …/releases/latest/download/SpaceDock.dmg
     # (website, README, posts) always gets the newest version.
     cp "$DMG" dist/SpaceDock.dmg
-    NOTES="**Install:** download \`SpaceDock-$VERSION.dmg\` below and drag SpaceDock to Applications. SpaceDock is not notarized: the first time, open System Settings → Privacy & Security and click **Open Anyway**. Homebrew: \`brew tap wiciow/spacedock && brew trust wiciow/spacedock && brew install --cask spacedock\`.
+    # shortcut: the Accessibility line is for the first Developer ID release only, drop it after that one.
+    NOTES="**Install:** download \`SpaceDock-$VERSION.dmg\` below and drag SpaceDock to Applications. Homebrew: \`brew tap wiciow/spacedock && brew trust wiciow/spacedock && brew install --cask spacedock\`.
 
-**Update:** SpaceDock offers this version on its own (or menu bar → Check for Updates…).
+**Update:** SpaceDock offers this version on its own (or menu bar → Check for Updates…). This version is signed with a new certificate, so SpaceDock asks for the Accessibility permission once more: click Grant Permission… in its window and turn SpaceDock on in System Settings → Privacy & Security → Accessibility (on macOS 27: Device Control and Data Access).
 
 Requires macOS 15 or later. Website: https://wiciow.github.io/SpaceDock/"
     gh release create "v$VERSION" "$ZIP" "$ZIP.sha256" "$DMG" "$DMG.sha256" dist/SpaceDock.dmg dist/appcast.xml \

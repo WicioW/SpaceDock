@@ -1,16 +1,18 @@
 #!/bin/sh
 # Builds and installs ~/Applications/SpaceDock.app: the same binary in a bundle, so it starts
 # as the window app (no Dock icon, menu bar icon only).
-# Signed with a local code-signing certificate (docs/app.md) so the Accessibility grant survives
-# rebuilds; without it ad-hoc, and the grant is lost on every rebuild. Its name comes from
-# SPACEDOCK_SIGN_IDENTITY (default "SpaceDock", the certificate releases are signed with).
+# Signed with the Developer ID Application certificate (hardened runtime, Sparkle's parts inside
+# out; notarized releases: tools/release.sh), so the Accessibility grant survives rebuilds. Without
+# it the local "SpaceDock" certificate (docs/app.md, no hardened runtime), else ad-hoc, and the
+# grant is lost on every rebuild. SPACEDOCK_SIGN_IDENTITY overrides the name (a part of it is
+# enough); SPACEDOCK_TIMESTAMP=1 adds Apple's secure timestamp (notarization needs it; online).
 # For tools/release.sh: SPACEDOCK_OUT (folder for the .app, default ~/Applications, where it also
 # replaces the running app), SPACEDOCK_VERSION, SPACEDOCK_UNIVERSAL=1 (Apple Silicon + Intel).
 # Updates (Sparkle): SPACEDOCK_FEED overrides the appcast URL (local tests); the public EdDSA key
 # is read from assets/sparkle-public-key.txt, and without it the app has no updater.
 set -e
 cd "$(dirname "$0")/.."
-IDENTITY="${SPACEDOCK_SIGN_IDENTITY:-SpaceDock}"
+IDENTITY="${SPACEDOCK_SIGN_IDENTITY:-Developer ID Application}"
 OUT="${SPACEDOCK_OUT:-$HOME/Applications}"
 VERSION="${SPACEDOCK_VERSION:-0.1}"
 FEED="${SPACEDOCK_FEED:-https://github.com/WicioW/SpaceDock/releases/latest/download/appcast.xml}"
@@ -44,7 +46,7 @@ cp assets/icon/AppIcon.icns assets/icon/MenuBarIconTemplate.png assets/icon/Menu
 cp -R Localization/*.lproj "$APP/Contents/Resources/"   # UI translations; the Polish source text is the key
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp assets/fonts/*.ttf assets/fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"   # the panel look's fonts and their licenses
-mkdir -p "$APP/Contents/Frameworks"   # Sparkle keeps its own signature (no hardened runtime, so no library validation)
+mkdir -p "$APP/Contents/Frameworks"   # re-signed below with the app's certificate (library validation: same team)
 SPARKLE="$(find .build -type d -path '*/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework' -prune | head -1)"   # universal; any scratch path
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -69,8 +71,19 @@ $( [ -n "$UPDATE_KEY" ] && echo "    <key>SUPublicEDKey</key><string>$UPDATE_KEY
 </dict>
 </plist>
 PLIST
-if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
-    codesign --force -s "$IDENTITY" "$APP"
+if security find-identity -v -p codesigning | grep -qF "$IDENTITY"; then
+    TS="--timestamp=none"; [ "$SPACEDOCK_TIMESTAMP" = 1 ] && TS="--timestamp"
+    sign() { codesign --force --options runtime $TS -s "$IDENTITY" "$@"; }
+    # Inside out, no --deep (Sparkle's docs): its helpers, the framework, then the app.
+    B="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+    sign "$B/XPCServices/Installer.xpc"
+    sign --preserve-metadata=entitlements "$B/XPCServices/Downloader.xpc"   # its sandbox entitlements
+    sign "$B/Autoupdate"
+    sign "$B/Updater.app"
+    sign "$APP/Contents/Frameworks/Sparkle.framework"
+    sign "$APP"   # no entitlements: AX, private SkyLight calls and dlopen of system frameworks need none
+elif security find-certificate -c SpaceDock >/dev/null 2>&1; then
+    codesign --force -s SpaceDock "$APP"   # Sparkle keeps its own signature (no hardened runtime, so no library validation)
 else
     echo "Brak certyfikatu \"$IDENTITY\": podpis ad-hoc, uprawnienie Dostępność zniknie po przebudowie"
     codesign --force -s - "$APP"

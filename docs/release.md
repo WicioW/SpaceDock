@@ -13,7 +13,9 @@ Nowa wersja trafia do użytkowników dwiema drogami, i jedno polecenie robi obie
 ## Kroki
 
 1. Wszystko scommitowane i wypchnięte (`git push origin main`): `gh release create` tworzy tag
-   z HEAD domyślnej gałęzi na GitHubie, nie z lokalnej.
+   z HEAD domyślnej gałęzi na GitHubie, nie z lokalnej. Strona (`site/`) wdraża się z `main` przy
+   każdym pushu, a README widać od razu: gdy opisują nową wersję, push i zaraz po nim
+   `--publish`, bez przerwy (inaczej stały link do DMG daje jeszcze starą wersję).
 2. Wersja: ostatnia to `git describe --tags --abbrev=0`. Nowa zawsze wyższa, nigdy użyta drugi
    raz (Sparkle porównuje numery). Nowe funkcje: druga liczba (0.1.2 → 0.2.0), same poprawki:
    trzecia (0.2.0 → 0.2.1).
@@ -21,8 +23,11 @@ Nowa wersja trafia do użytkowników dwiema drogami, i jedno polecenie robi obie
    ```bash
    tools/release.sh 0.2.0 --publish
    ```
-   - Buduje uniwersalną apkę (arm64 + x86_64) podpisaną certyfikatem `SpaceDock`, zip, DMG
-     (`tools/make-dmg.sh`), sumy i `dist/appcast.xml`, potem `gh release create` z notatkami z
+   - Buduje uniwersalną apkę (arm64 + x86_64) podpisaną certyfikatem Developer ID Application
+     (hardened runtime, znacznik czasu, części Sparkle podpisane od środka), DMG
+     (`tools/make-dmg.sh`) podpisany tym samym certyfikatem, wysyła DMG do notaryzacji
+     (`notarytool --wait`, przy błędzie pokazuje log), przypina wynik do DMG i apki (`stapler`),
+     sprawdza `spctl` („source=Notarized Developer ID”), potem zip, sumy i `dist/appcast.xml`, potem `gh release create` z notatkami z
      commitów (droga 1), na końcu `tools/update-cask.sh <wersja> --publish` (droga 2).
    - Zaczyna od `rm -rf dist`: poprzednie pliki z `dist/` znikają (są w poprzednim wydaniu).
    - Bez `--publish` tylko buduje do `dist/`, nic nie wysyła.
@@ -36,8 +41,11 @@ Bez `--publish` pisze tylko `dist/spacedock.rb`.
 
 ## Wymagania (raz, opisane w docs/app.md)
 
-- Certyfikat `SpaceDock` w pęku kluczy (ten sam przy każdym wydaniu, inaczej użytkownicy tracą
-  zgodę Dostępność); skrypt odmawia podpisu ad-hoc.
+- Certyfikat „Developer ID Application” w pęku kluczy (ten sam przy każdym wydaniu, inaczej
+  użytkownicy tracą zgodę Dostępność; od 2026-12-11 zamiast samopodpisanego `SpaceDock`); skrypt
+  odmawia podpisu ad-hoc. Inna nazwa: `SPACEDOCK_SIGN_IDENTITY`.
+- Profil notaryzacji `notary` w pęku kluczy (`xcrun notarytool store-credentials`; inna nazwa:
+  `SPACEDOCK_NOTARY_PROFILE`). Sprawdzenie: `xcrun notarytool history --keychain-profile notary`.
 - Klucz Sparkle: prywatny w pęku kluczy (`--account spacedock`), publiczny w
   `assets/sparkle-public-key.txt`, narzędzie `.build/sparkle-tools/bin/sign_update`.
 - `gh` zalogowany z dostępem do obu repo.

@@ -291,7 +291,7 @@ footer a:hover { color: var(--text); }
     <div class="wrap split">
       <div class="rise">
         <h2 class="heading-3">Set it up once</h2>
-        <p class="body-3 muted">The first launch needs one extra click, because SpaceDock is not notarized by Apple. Updates come inside the app after that.</p>
+        <p class="body-3 muted">Updates come inside the app.</p>
       </div>
       <ol class="steps rise">
         <li><div><h3 class="title-2">Arrange your Spaces</h3><p class="body-3 muted">Put full screen apps and desktops in the order you like on the monitors you have now.</p></div></li>
@@ -317,8 +317,6 @@ footer a:hover { color: var(--text); }
           <div class="answer body-3"><p>Yes. Save Current Layout stores the order of your Spaces; Restore puts it back. Keep several layouts per monitor set, like &#8220;Work&#8221; and &#8220;Evening&#8221;, and switch with a shortcut such as <kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd>.</p></div></details>
         <details><summary class="title-2">Can I have different desktops for home and office monitors?<i class="ph ph-plus" aria-hidden="true"></i></summary>
           <div class="answer body-3"><p>Yes. Each combination of connected displays is its own monitor set with its own layouts, and SpaceDock picks the right one by the monitors it sees.</p></div></details>
-        <details><summary class="title-2">How do I open SpaceDock the first time?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-          <div class="answer body-3"><p>Notarization needs a paid Apple Developer Program membership, and SpaceDock is free, so macOS blocks the first launch. Open System Settings → Privacy &amp; Security, scroll down and click Open Anyway. Or run this in Terminal:</p><pre><code>xattr -dr com.apple.quarantine /Applications/SpaceDock.app</code></pre><p>Updates after that install without the prompt.</p></div></details>
         <details><summary class="title-2">Why does it need the Accessibility permission?<i class="ph ph-plus" aria-hidden="true"></i></summary>
           <div class="answer body-3"><p>To read which window is on which Space and to move windows in and out of full screen. Nothing leaves your Mac.</p></div></details>
         <details><summary class="title-2">Does it use private APIs? Do I need to turn off SIP, like with yabai?<i class="ph ph-plus" aria-hidden="true"></i></summary>

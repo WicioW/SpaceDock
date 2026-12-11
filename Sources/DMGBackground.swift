@@ -3,7 +3,7 @@ import SwiftUI
 
 // `dmg-background <out-folder>`: the picture behind the DMG window (tools/make-dmg.sh). Space with
 // stars, the shuttle from the app icon flying from SpaceDock to Applications with three windows in
-// its bay, and how to open the app the first time (it is not notarized). Writes background.png
+// its bay, and the first launch steps. Writes background.png
 // and background@2x.png; make-dmg.sh joins them into one TIFF for Retina and normal screens.
 // The window is 640 × 400; icon centers must match make-dmg.sh.
 
@@ -47,12 +47,12 @@ private struct DMGBackground: View {
             var y: CGFloat = 262
             c.draw(Text("First launch").font(.system(size: 14, weight: .semibold)).foregroundColor(text), at: CGPoint(x: 60, y: y), anchor: .leading)
             for line in ["1.  Drag SpaceDock to Applications and open it.",
-                         "2.  macOS says it can't verify the app: click Done.",
-                         "3.  System Settings → Privacy & Security → Open Anyway."] {
+                         "2.  Click Grant Permission… and turn SpaceDock on",
+                         "     in System Settings → Privacy & Security → Accessibility."] {
                 y += 24
                 c.draw(Text(line).font(.system(size: 13)).foregroundColor(text), at: CGPoint(x: 60, y: y), anchor: .leading)
             }
-            c.draw(Text("SpaceDock isn't notarized by Apple. Its code is open: github.com/WicioW/SpaceDock")
+            c.draw(Text("github.com/WicioW/SpaceDock")
                     .font(.system(size: 11)).foregroundColor(dim), at: CGPoint(x: 60, y: y + 28), anchor: .leading)
         }
         .frame(width: DMGLayout.size.width, height: DMGLayout.size.height)

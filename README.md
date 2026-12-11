@@ -50,15 +50,10 @@ Requires macOS 15 or later. The fastest restore method needs macOS 26; older sys
 
 1. Download [SpaceDock.dmg](../../releases/latest/download/SpaceDock.dmg) (latest version; all
    versions in [Releases](../../releases)) and drag `SpaceDock.app` to `/Applications`.
-2. Open it. SpaceDock is not notarized by Apple, so macOS blocks the first launch. Go to
-   **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/SpaceDock.app
-   ```
-3. Click **Grant Permission…** in SpaceDock's window and turn SpaceDock on in
+2. Open it, click **Grant Permission…** in SpaceDock's window and turn SpaceDock on in
    **System Settings → Privacy & Security → Accessibility**.
 
-Or with [Homebrew](https://brew.sh) (step 2 still applies):
+Or with [Homebrew](https://brew.sh):
 ```bash
 brew tap wiciow/spacedock
 brew trust wiciow/spacedock
@@ -66,8 +61,7 @@ brew install --cask spacedock
 ```
 
 Updates come inside the app: once a day SpaceDock checks the latest release and offers to install
-a newer version (or **Check for Updates…** in the menu). Updates are signed, need no Open Anyway
-and keep the Accessibility permission.
+a newer version (or **Check for Updates…** in the menu). Updates keep the Accessibility permission.
 
 ## Quick start
 
@@ -151,10 +145,6 @@ SpaceDock picks the right one by the monitors it sees.
 ### Why does SpaceDock need the Accessibility permission?
 To read which window is on which Space and to move windows in and out of full screen. Nothing
 leaves your Mac.
-
-### Why does macOS block the first launch?
-Notarization needs a paid Apple Developer Program membership, and SpaceDock is free. Allow it once
-with **Open Anyway**; updates after that install without the prompt.
 
 ### Does it use private APIs? Do I need to turn off SIP, like with yabai?
 Yes: SkyLight, the framework macOS itself uses for Spaces, to read and move them. It needs no

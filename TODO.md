@@ -62,13 +62,10 @@ tematów i strony (`homepageUrl` pusty), 0 gwiazdek, repo od 2026-11-22. Ikona w
 **Zasady z researchu:**
 - Licencja PolyForm Noncommercial: zawsze „source-available”, nigdy „open source”. Odpadają
   r/opensource, Lobsters, listy z „open source” w nazwie, OpenAlternative.
-- Brak notaryzacji i prywatne API (SkyLight) w pierwszym akapicie każdego posta. Link Ko-fi tylko
-  w README, nie w postach.
-- Instrukcja pierwszego uruchomienia: „Open Anyway” w System Settings → Privacy & Security, nie
-  „right-click → Open” (nie działa na obecnym macOS).
-- Homebrew: SpaceDock ma własny tap (`wiciow/spacedock`). Oficjalne repo casków wymaga notaryzacji,
-  225 gwiazdek i repo starszego niż 30 dni; sprawdzić, czy wyłączanie casków bez notaryzacji
-  (Homebrew 6.0.0) dotyczy też własnych tapów.
+- Prywatne API (SkyLight) w pierwszym akapicie każdego posta. Od 0.4.4 (2026-12-11) wydania są
+  notaryzowane: bez zdań o „Open Anyway”. Link Ko-fi tylko w README, nie w postach.
+- Homebrew: SpaceDock ma własny tap (`wiciow/spacedock`). Oficjalne repo casków: notaryzacja już
+  jest, brakuje 225 gwiazdek (albo 90 forków/obserwujących) i repo starszego niż 30 dni.
 - Hacker News: Show HN ograniczone dla kont bez historii; tekst posta i komentarzy pisze
   człowiek (zakaz tekstu generowanego) — agent daje tylko konspekt. Tytuł „Show HN: SpaceDock –
   … for macOS”, pierwszy komentarz: po co, jak działa, ograniczenia, pytanie do czytelników.

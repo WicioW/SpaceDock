@@ -3,14 +3,20 @@
 Założenia (2026-11-18): **bez konta Apple Developer**, hosting na **GitHubie**, instalacja też
 przez **Homebrew**, aktualizacje automatyczne, możliwie mało zależności od Karabinera.
 
+**Zmiana 2026-12-11 (0.4.4):** konto Apple Developer jest. Wydania podpisuje Developer ID
+(hardened runtime), DMG jest notaryzowany i ma przypięty wynik; pierwsze uruchomienie bez
+„Otwórz mimo to”. Przejście z certyfikatu `SpaceDock`: apka raz usuwa stary wpis Dostępność, a
+użytkownik nadaje uprawnienie od nowa. Szczegóły: docs/release.md. Wiersze o podpisie i notaryzacji
+poniżej opisują stan sprzed tej zmiany.
+
 ## Co to oznacza w skrócie
 
 | Temat | Bez konta Apple | Skutek dla użytkownika |
 |---|---|---|
-| Podpis | własny certyfikat „SpaceDock Release” (samopodpisany, jeden na zawsze) | zgoda Dostępność zostaje po aktualizacjach |
-| Notaryzacja | niemożliwa | przy **pierwszym** uruchomieniu: Ustawienia → Prywatność i ochrona → „Otwórz mimo to” |
+| Podpis | własny certyfikat „SpaceDock Release” (samopodpisany, jeden na zawsze); od 0.4.4 Developer ID | zgoda Dostępność zostaje po aktualizacjach |
+| Notaryzacja | niemożliwa; od 0.4.4 jest | do 0.4.3 przy **pierwszym** uruchomieniu: Ustawienia → Prywatność i ochrona → „Otwórz mimo to” |
 | Mac App Store | niemożliwy (prywatne API, Dostępność, brak sandboxa) | — |
-| Oficjalny `homebrew/cask` | odpada: od 5.0 Homebrew wycina caski, które nie przechodzą Gatekeepera | własny tap |
+| Oficjalny `homebrew/cask` | do 0.4.3 odpada (Homebrew wycina caski, które nie przechodzą Gatekeepera); od 0.4.4 blokuje tylko liczba gwiazdek | własny tap |
 | Własna wirtualna mysz | niemożliwa (uprawnienie od Apple) | opcjonalny sterownik Karabinera tylko dla trybu szybkiego |
 
 ## 1. Repo publiczne bez danych osobowych
@@ -79,12 +85,12 @@ Da się za to ograniczyć zależność do minimum:
    zip, appcast (punkt 5), `gh release create`. Na start lokalnie, potem GitHub Actions
    (certyfikat `.p12` w sekretach repo).
 2. **Własny tap Homebrew:** ✅ repo `WicioW/homebrew-spacedock`, plik `Casks/spacedock.rb`
-   (`url` do DMG z Releases, `sha256` z wydania, `auto_updates true`, `zap`, uwaga o „Otwórz mimo
-   to”). Pisze go `tools/update-cask.sh <wersja> [--publish]`, wołany przez `release.sh --publish`
+   (`url` do DMG z Releases, `sha256` z wydania, `auto_updates true`, `zap`; od 0.4.4 bez uwagi o „Otwórz
+   mimo to”). Pisze go `tools/update-cask.sh <wersja> [--publish]`, wołany przez `release.sh --publish`
    (`gh api`, committer z adresem noreply). Homebrew 7 ładuje tylko zaufane tapy, więc instalacja:
    `brew tap wiciow/spacedock`, `brew trust wiciow/spacedock`, `brew install --cask spacedock`.
    Brew stawia kwarantannę, więc pierwsze uruchomienie jak z DMG.
-3. **Pierwsze uruchomienie:** README pokazuje „Otwórz mimo to” (od macOS 15 prawy klik → Otwórz
+3. **Pierwsze uruchomienie (do 0.4.3; od 0.4.4 notaryzacja):** README pokazuje „Otwórz mimo to” (od macOS 15 prawy klik → Otwórz
    już nie omija Gatekeepera) i alternatywę w Terminalu:
    `xattr -dr com.apple.quarantine /Applications/SpaceDock.app`.
 
@@ -108,7 +114,7 @@ Da się za to ograniczyć zależność do minimum:
 3. **Aktualizacja:** zainstalować wersję N, wydać N+1, Sparkle aktualizuje, zgoda zostaje.
 4. **Komendy:** `codesign --verify --deep --strict -vv SpaceDock.app`,
    `codesign -d -r- SpaceDock.app` (wymaganie z certyfikatem), `spctl -a -vv SpaceDock.app`
-   (oczekiwane „rejected”: brak notaryzacji, to znany stan).
+   (do 0.4.3 „rejected”; od 0.4.4 `spctl -a -vvv -t install` na DMG: „source=Notarized Developer ID”).
 5. **Prawdziwe monitory:** tylko na fizycznym Macu (Twój + ktoś z innym zestawem).
 
 ## 7. Pierwsze uruchomienie w apce (onboarding)

@@ -157,3 +157,12 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
 potem ramka przez Dostępność, potem kolejność); 3. tworzenie brakujących biurek; 4. stany i
 „inny niż zapis”; 5. miniatura w zwykłym wyglądzie i w neonie; 6. ustawienie, macOS 26+,
 dokumentacja, test na prawdziwym odłączeniu monitora.
+
+## Aktualizacja widoczna w menu paska (2026-12-12)
+
+- ✅ (2026-12-12) Menu po kliknięciu ikony w pasku: gdy jest nowsza wersja, na samej górze pozycja z
+  zieloną kropką „Zainstaluj wersję 0.4.5…” (wzór: Multiverse, „● Install Update 0.1.17”), a
+  „Sprawdź aktualizacje…” niżej znika.
+- ✅ (2026-12-12) Sprawdzenie raz po starcie (delegat Sparkle `willScheduleUpdateCheckAfterDelay`;
+  z `applicationDidFinishLaunching` Sparkle odmawia: „sessionInProgress”). Wcześniej po starcie
+  niebieska ikona mogła się nie pojawić przez dobę.

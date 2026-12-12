@@ -64,7 +64,7 @@ brew trust wiciow/spacedock
 brew install --cask spacedock
 ```
 
-Updates come inside the app: once a day SpaceDock checks the latest release and offers to install
+Updates come inside the app: at launch and once a day SpaceDock checks the latest release and offers to install
 a newer version (or **Check for Updates…** in the menu). Updates keep the Accessibility permission.
 
 ## Quick start
@@ -185,7 +185,7 @@ For noncommercial use, yes. Commercial use needs the author's permission: open a
 Everything stays on your Mac. Layouts are in
 `~/Library/Application Support/SpaceDock/layout-sets.json` (`layouts.json` from versions before 0.3),
 the log in `~/Library/Logs/SpaceDock.log`. Saved layouts contain app names and window titles (a
-browser window's title is its open tab). The only network request is the daily update check: it
+browser window's title is its open tab). The only network request is the update check (at launch and daily): it
 downloads `appcast.xml` from this repository's latest release (turn it off in Settings).
 
 <details>

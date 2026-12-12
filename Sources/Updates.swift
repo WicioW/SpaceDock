@@ -1,8 +1,8 @@
 import Sparkle
 import SwiftUI
 
-/// In-app updates through Sparkle (docs/distribution.md, M5): once a day it reads the appcast of
-/// the latest GitHub release and offers "a new version is available → install". An update must
+/// In-app updates through Sparkle (docs/distribution.md, M5): at launch and once a day it reads the
+/// appcast of the latest GitHub release and offers "a new version is available → install". An update must
 /// carry our EdDSA signature (SUPublicEDKey) and the same code signature (SpaceDock certificate),
 /// so the Accessibility grant stays. Feed and key come from Info.plist (tools/make-app.sh); without
 /// them (`swift run`, CLI commands) there is no updater.
@@ -28,6 +28,17 @@ enum Updates {
 /// `-updateAvailable 9.9` shows it without a real update.
 final class UpdateNotice: NSObject, SPUUpdaterDelegate {
     static let key = "updateAvailable"
+    private var launchCheckDone = false
+
+    /// One check soon after launch: the daily one counts from the last check, so the blue icon and
+    /// the menu's update item could be missing for up to a day. Not from applicationDidFinishLaunching:
+    /// Sparkle's start-up session is still running then and refuses the check. Skipped when Sparkle
+    /// checks soon anyway (an overdue check).
+    func updater(_ updater: SPUUpdater, willScheduleUpdateCheckAfterDelay delay: TimeInterval) {
+        guard !launchCheckDone else { return }
+        launchCheckDone = true
+        if delay > 60 { DispatchQueue.main.async { updater.checkForUpdatesInBackground() } }
+    }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         UserDefaults.standard.set(item.displayVersionString, forKey: Self.key)

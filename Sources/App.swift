@@ -845,7 +845,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)   // LSUIElement: starts with no Dock icon or app menu
         resetStaleAccessibility()
         menuCheckboxes()
-        _ = Updates.controller   // starts the daily update check
+        _ = Updates.controller   // starts the daily update check (and one at launch, UpdateNotice)
         // `-bannerTest warn|info|open`: the restore banner at once and for good (until the app
         // quits), to look at it and its animation; the look follows the panel setting.
         if let test = UserDefaults.standard.string(forKey: "bannerTest") {
@@ -924,6 +924,7 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
     @AppStorage("autoSave") private var autoSave = false
     @AppStorage("autoRestore") private var autoRestore = true
+    @AppStorage(UpdateNotice.key) private var found = ""
 
     var body: some View {
         // First, so the orange menu bar icon is explained where the menu opens.
@@ -931,6 +932,15 @@ struct MenuContent: View {
             Section("Automat wyłączony: brak uprawnienia Dostępność") {
                 Button { model.requestAccess() } label: { Label("Nadaj uprawnienie…", systemImage: "exclamationmark.triangle.fill") }
             }
+        }
+        // A waiting update at the top with a green dot (the blue icon's explanation); the check
+        // item lower down then stays out, so the menu has one update item.
+        if let v = Updates.newer(found) {
+            Button { Updates.check() } label: {
+                Image(nsImage: Self.greenDot)
+                Text("Zainstaluj wersję \(v)…")
+            }
+            Divider()
         }
         Text("Teraz: \(model.title(model.current))")
         if model.differs(model.current) {
@@ -982,7 +992,7 @@ struct MenuContent: View {
             .keyboardShortcut(",")
         GuideCommand()
         Divider()
-        CheckForUpdatesButton()
+        if Updates.newer(found) == nil { CheckForUpdatesButton() }
         Button { NSWorkspace.shared.open(logFile) } label: { Label("Pokaż log", systemImage: "doc.text") }
         Divider()
         Button { NSWorkspace.shared.open(supportURL) } label: {
@@ -1000,6 +1010,14 @@ struct MenuContent: View {
             .withSymbolConfiguration(.init(paletteColors: [NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1)])) ?? NSImage()
         cup.isTemplate = false
         return cup
+    }()
+
+    /// The green "update waiting" dot, colored the same way as the cup.
+    static let greenDot: NSImage = {
+        let dot = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [.systemGreen])) ?? NSImage()
+        dot.isTemplate = false
+        return dot
     }()
 }
 

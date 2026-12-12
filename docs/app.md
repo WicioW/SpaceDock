@@ -215,7 +215,7 @@ certyfikatem, więc klucz prywatny certyfikatu zostaje tylko w Twoim pęku klucz
 
 ### Aktualizacje (Sparkle)
 
-Apka raz dziennie (i z menu „Sprawdź aktualizacje…”) czyta
+Apka po starcie, potem raz dziennie (i z menu „Sprawdź aktualizacje…”) czyta
 `https://github.com/WicioW/SpaceDock/releases/latest/download/appcast.xml`, czyli `appcast.xml`
 z najnowszego wydania. Wyższy `sparkle:version` niż własny `CFBundleVersion` = okno „Dostępna jest
 nowa wersja”. Sparkle sprawdza podpis EdDSA pliku i podpis kodu, podmienia apkę i uruchamia ją

@@ -10,7 +10,9 @@
 "Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "No toques el ratón ni el teclado, tardará unos segundos.";
 "Biurko" = "Escritorio";
 "Teraz: %@" = "Ahora: %@";
-"Automat wyłączony: brak uprawnienia Dostępność" = "Vigilancia desactivada: falta el permiso de Accesibilidad";
+"SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock necesita un permiso para funcionar:";
+"Włącz Sterowanie urządzeniami i dostęp do danych…" = "Permitir Control de dispositivos y acceso a datos…";
+"Włącz Dostępność…" = "Permitir Accesibilidad…";
 "Pokaż okno" = "Mostrar ventana";
 "Przywróć" = "Restaurar";
 "Zapisz obecny układ" = "Guardar diseño actual";

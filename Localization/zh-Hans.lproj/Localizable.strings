@@ -10,7 +10,9 @@
 "Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "请勿触碰鼠标或键盘，需要几秒钟。";
 "Biurko" = "桌面";
 "Teraz: %@" = "当前：%@";
-"Automat wyłączony: brak uprawnienia Dostępność" = "监视已关闭：缺少辅助功能权限";
+"SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock 需要一项权限才能工作：";
+"Włącz Sterowanie urządzeniami i dostęp do danych…" = "允许设备控制和数据访问…";
+"Włącz Dostępność…" = "允许辅助功能…";
 "Pokaż okno" = "显示窗口";
 "Przywróć" = "恢复";
 "Zapisz obecny układ" = "保存当前布局";

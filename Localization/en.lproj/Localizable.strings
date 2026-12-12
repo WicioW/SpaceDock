@@ -10,7 +10,9 @@
 "Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "Don’t touch the mouse or keyboard, this takes a few seconds.";
 "Biurko" = "Desktop";
 "Teraz: %@" = "Now: %@";
-"Automat wyłączony: brak uprawnienia Dostępność" = "Not watching displays: no Accessibility permission";
+"SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock needs one permission to work:";
+"Włącz Sterowanie urządzeniami i dostęp do danych…" = "Allow Device Control and Data Access…";
+"Włącz Dostępność…" = "Allow Accessibility…";
 "Pokaż okno" = "Show Window";
 "Przywróć" = "Restore";
 "Zapisz obecny układ" = "Save Current Layout";

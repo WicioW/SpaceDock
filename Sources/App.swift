@@ -936,13 +936,19 @@ struct MenuContent: View {
         } else {
             CheckForUpdatesButton()
         }
-        // Next, so the orange menu bar icon is explained where the menu opens. The Section brings
-        // its own separators.
+        Divider()
+        // Next, so the orange menu bar icon is explained where the menu opens: an orange triangle
+        // with what is missing, then the item that asks for it, named like the System Settings pane.
         if !model.trusted {
-            Section("Automat wyłączony: brak uprawnienia Dostępność") {
-                Button { model.requestAccess() } label: { Label("Nadaj uprawnienie…", systemImage: "exclamationmark.triangle.fill") }
+            Button {} label: {
+                Image(nsImage: Self.orangeTriangle)
+                Text("SpaceDock potrzebuje uprawnienia do działania:")
             }
-        } else {
+            .disabled(true)
+            Button { model.requestAccess() } label: {
+                ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+                    ? Text("Włącz Sterowanie urządzeniami i dostęp do danych…") : Text("Włącz Dostępność…")
+            }
             Divider()
         }
         Text("Teraz: \(model.title(model.current))")
@@ -1012,6 +1018,14 @@ struct MenuContent: View {
             .withSymbolConfiguration(.init(paletteColors: [NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1)])) ?? NSImage()
         cup.isTemplate = false
         return cup
+    }()
+
+    /// The orange "permission missing" triangle, like the menu bar icon's color.
+    static let orangeTriangle: NSImage = {
+        let t = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [.systemOrange])) ?? NSImage()
+        t.isTemplate = false
+        return t
     }()
 
     /// The green "update waiting" dot, colored the same way as the cup.

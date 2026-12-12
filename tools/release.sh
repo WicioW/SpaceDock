@@ -78,10 +78,10 @@ if [ "$2" = "--publish" ]; then
     # The same DMG under a name that never changes: …/releases/latest/download/SpaceDock.dmg
     # (website, README, posts) always gets the newest version.
     cp "$DMG" dist/SpaceDock.dmg
-    # shortcut: the Accessibility line is for the first Developer ID release only, drop it after that one.
+    # shortcut: the 0.4.3 line covers users who skipped 0.4.4 (certificate change); drop it once few are left.
     NOTES="**Install:** download \`SpaceDock-$VERSION.dmg\` below and drag SpaceDock to Applications. Homebrew: \`brew tap wiciow/spacedock && brew trust wiciow/spacedock && brew install --cask spacedock\`.
 
-**Update:** SpaceDock offers this version on its own (or menu bar → Check for Updates…). This version is signed with a new certificate, so SpaceDock asks for the Accessibility permission once more: click Grant Permission… in its window and turn SpaceDock on in System Settings → Privacy & Security → Accessibility (on macOS 27: Device Control and Data Access).
+**Update:** SpaceDock offers this version on its own (or menu bar → Check for Updates…). Updating from 0.4.3 or earlier: SpaceDock is signed with a new certificate since 0.4.4, so it asks for the Accessibility permission once more (menu bar → Allow Accessibility…, on macOS 27: Allow Device Control and Data Access…).
 
 Requires macOS 15 or later. Website: https://wiciow.github.io/SpaceDock/"
     gh release create "v$VERSION" "$ZIP" "$ZIP.sha256" "$DMG" "$DMG.sha256" dist/SpaceDock.dmg dist/appcast.xml \

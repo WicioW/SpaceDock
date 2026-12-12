@@ -161,8 +161,8 @@ dokumentacja, test na prawdziwym odłączeniu monitora.
 ## Aktualizacja widoczna w menu paska (2026-12-12)
 
 - ✅ (2026-12-12) Menu po kliknięciu ikony w pasku: gdy jest nowsza wersja, na samej górze pozycja z
-  zieloną kropką „Zainstaluj wersję 0.4.5…” (wzór: Multiverse, „● Install Update 0.1.17”), a
-  „Sprawdź aktualizacje…” niżej znika.
+  zieloną kropką „Zainstaluj wersję 0.4.5…” (wzór: Multiverse, „● Install Update 0.1.17”), bez niej
+  w tym miejscu „Sprawdź aktualizacje…” (zawsze pierwsza pozycja menu).
 - ✅ (2026-12-12) Sprawdzenie raz po starcie (delegat Sparkle `willScheduleUpdateCheckAfterDelay`;
   z `applicationDidFinishLaunching` Sparkle odmawia: „sessionInProgress”). Wcześniej po starcie
   niebieska ikona mogła się nie pojawić przez dobę.

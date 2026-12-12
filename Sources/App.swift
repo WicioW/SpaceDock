@@ -927,19 +927,22 @@ struct MenuContent: View {
     @AppStorage(UpdateNotice.key) private var found = ""
 
     var body: some View {
-        // First, so the orange menu bar icon is explained where the menu opens.
-        if !model.trusted {
-            Section("Automat wyłączony: brak uprawnienia Dostępność") {
-                Button { model.requestAccess() } label: { Label("Nadaj uprawnienie…", systemImage: "exclamationmark.triangle.fill") }
-            }
-        }
-        // A waiting update at the top with a green dot (the blue icon's explanation); the check
-        // item lower down then stays out, so the menu has one update item.
+        // Updates first: a waiting one with a green dot (the blue icon's explanation), else the check.
         if let v = Updates.newer(found) {
             Button { Updates.check() } label: {
                 Image(nsImage: Self.greenDot)
                 Text("Zainstaluj wersję \(v)…")
             }
+        } else {
+            CheckForUpdatesButton()
+        }
+        // Next, so the orange menu bar icon is explained where the menu opens. The Section brings
+        // its own separators.
+        if !model.trusted {
+            Section("Automat wyłączony: brak uprawnienia Dostępność") {
+                Button { model.requestAccess() } label: { Label("Nadaj uprawnienie…", systemImage: "exclamationmark.triangle.fill") }
+            }
+        } else {
             Divider()
         }
         Text("Teraz: \(model.title(model.current))")
@@ -992,7 +995,6 @@ struct MenuContent: View {
             .keyboardShortcut(",")
         GuideCommand()
         Divider()
-        if Updates.newer(found) == nil { CheckForUpdatesButton() }
         Button { NSWorkspace.shared.open(logFile) } label: { Label("Pokaż log", systemImage: "doc.text") }
         Divider()
         Button { NSWorkspace.shared.open(supportURL) } label: {

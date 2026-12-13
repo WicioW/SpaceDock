@@ -9,12 +9,13 @@ cd "$(dirname "$0")/../.."
 TMP="$(mktemp -d)"
 SPACEDOCK_OUT="$TMP" tools/make-app.sh >/dev/null
 BIN="$TMP/SpaceDock.app/Contents/MacOS/spaces-layout"
-DEMO=(-setsFile "$PWD/tools/readme/demo-sets.json" -shotDemo "$PWD/tools/readme/demo.json" -AppleLanguages "(en)" -shotNormal YES)
+# Sidebar at its widest (360) so CURRENT, DEFAULT and the shortcut fit without shrinking to letters.
+DEMO=(-setsFile "$PWD/tools/readme/demo-sets.json" -shotDemo "$PWD/tools/readme/demo.json" -AppleLanguages "(en)" -shotNormal YES -shotSidebar 360)
 OUT=docs/readme
 mkdir -p "$OUT" dist
 for theme in light dark; do
     DARK=(); [ "$theme" = dark ] && DARK=(-shotDark YES)
-    "$BIN" panel-shot "$OUT/window-$theme.png" 1100 400 "${DEMO[@]}" ${DARK[@]+"${DARK[@]}"}
+    "$BIN" panel-shot "$OUT/window-$theme.png" 1100 450 "${DEMO[@]}" ${DARK[@]+"${DARK[@]}"}
     "$BIN" panel-shot "$OUT/preview-$theme.png" 1100 650 "${DEMO[@]}" -shotLayout 2 ${DARK[@]+"${DARK[@]}"}
 done
 

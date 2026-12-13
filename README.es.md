@@ -85,8 +85,9 @@ Más diseños para los mismos monitores: **Guardar como nuevo…** en la ventana
 
 ## Un vistazo
 
-**Cada conjunto de pantallas con sus diseños.** El que está en pantalla lleva una marca; la ventana
-muestra sus espacios pantalla por pantalla.
+**Cada conjunto de pantallas con sus diseños.** El que está en pantalla tiene un marco verde
+y la etiqueta ACTUAL; PREDETERMINADO marca el diseño que vuelve al conectar esos monitores. La
+ventana muestra sus espacios pantalla por pantalla.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/window-dark.png">

@@ -81,7 +81,8 @@ Więcej układów dla tych samych monitorów: **Zapisz jako nowy…** w oknie al
 
 ## Jak to wygląda
 
-**Każdy zestaw monitorów z jego układami.** Ten, który jest na ekranie, ma ptaszek; okno
+**Każdy zestaw monitorów z jego układami.** Ten, który jest na ekranie, ma zieloną
+obwódkę i znacznik BIEŻĄCY; DOMYŚLNY oznacza układ, który wraca po podłączeniu tych monitorów. Okno
 pokazuje jego przestrzenie monitor po monitorze.
 
 <picture>

@@ -80,8 +80,9 @@ More layouts for the same monitors: **Save as New…** in the window or the menu
 
 ## A look inside
 
-**Every monitor set with its layouts.** The one on screen has a tick; the window shows its Spaces
-display by display.
+**Every monitor set with its layouts.** The one on screen has a green frame and the CURRENT tag;
+DEFAULT marks the layout that comes back when you connect those monitors. The window shows its
+Spaces display by display.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/window-dark.png">

@@ -75,7 +75,8 @@ brew install --cask spacedock
 
 ## 界面一览
 
-**每个显示器组合及其布局。** 当前在屏幕上的那个带有勾号；窗口按显示器逐一显示它的空间。
+**每个显示器组合及其布局。** 当前在屏幕上的那个带有绿色边框和“当前”标签；
+“默认”标出连接这些显示器时会恢复的布局。窗口按显示器逐一显示它的空间。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/window-dark.png">

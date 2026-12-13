@@ -1,61 +1,63 @@
 {
-  "11111111-1111-1111-1111-111111111111": {
-    "layouts": [
+  "11111111-1111-1111-1111-111111111111" : {
+    "defaultID" : "E7301DAE-DCA6-4651-9CD3-53D5BC22C5DA",
+    "layouts" : [
       {
-        "id": "E7301DAE-DCA6-4651-9CD3-53D5BC22C5DA",
-        "layout": {
-          "11111111-1111-1111-1111-111111111111": [
+        "id" : "E7301DAE-DCA6-4651-9CD3-53D5BC22C5DA",
+        "layout" : {
+          "11111111-1111-1111-1111-111111111111" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Safari",
-              "bundleID": "com.apple.Safari",
-              "title": "Flight check-in",
-              "window": 1007
+              "app" : "Safari",
+              "bundleID" : "com.apple.Safari",
+              "title" : "Flight check-in",
+              "window" : 1007
             },
             {
-              "app": "Mail",
-              "bundleID": "com.apple.mail",
-              "title": "Inbox",
-              "window": 1014
+              "app" : "Mail",
+              "bundleID" : "com.apple.mail",
+              "title" : "Inbox",
+              "window" : 1014
             },
             {
-              "app": "Notes",
-              "bundleID": "com.apple.Notes",
-              "title": "Trip ideas",
-              "window": 1021
+              "app" : "Notes",
+              "bundleID" : "com.apple.Notes",
+              "title" : "Trip ideas",
+              "window" : 1021
             },
             {
-              "app": "Music",
-              "bundleID": "com.apple.Music",
-              "title": "Focus",
-              "window": 1028
+              "app" : "Music",
+              "bundleID" : "com.apple.Music",
+              "title" : "Focus",
+              "window" : 1028
             }
           ]
         },
-        "name": "Travel"
+        "name" : "Travel"
       }
     ],
-    "selected": "E7301DAE-DCA6-4651-9CD3-53D5BC22C5DA"
+    "selected" : "E7301DAE-DCA6-4651-9CD3-53D5BC22C5DA"
   },
-  "11111111-1111-1111-1111-111111111111+22222222-2222-2222-2222-222222222222": {
-    "layouts": [
+  "11111111-1111-1111-1111-111111111111+22222222-2222-2222-2222-222222222222" : {
+    "defaultID" : "54992E03-D3E4-425A-8420-2B94CA55070A",
+    "layouts" : [
       {
-        "id": "54992E03-D3E4-425A-8420-2B94CA55070A",
-        "layout": {
-          "11111111-1111-1111-1111-111111111111": [
+        "id" : "54992E03-D3E4-425A-8420-2B94CA55070A",
+        "layout" : {
+          "11111111-1111-1111-1111-111111111111" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": "",
-              "windows": [
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : "",
+              "windows" : [
                 {
-                  "app": "Notes",
-                  "bundleID": "com.apple.Notes",
-                  "frame": [
+                  "app" : "Notes",
+                  "bundleID" : "com.apple.Notes",
+                  "frame" : [
                     [
                       0.08,
                       0.1
@@ -65,13 +67,13 @@
                       0.7
                     ]
                   ],
-                  "title": "Shopping list",
-                  "window": 2201
+                  "title" : "Shopping list",
+                  "window" : 2201
                 },
                 {
-                  "app": "TextEdit",
-                  "bundleID": "com.apple.TextEdit",
-                  "frame": [
+                  "app" : "TextEdit",
+                  "bundleID" : "com.apple.TextEdit",
+                  "frame" : [
                     [
                       0.4,
                       0.2
@@ -81,13 +83,13 @@
                       0.6
                     ]
                   ],
-                  "title": "Draft",
-                  "window": 2202
+                  "title" : "Draft",
+                  "window" : 2202
                 },
                 {
-                  "app": "Preview",
-                  "bundleID": "com.apple.Preview",
-                  "frame": [
+                  "app" : "Preview",
+                  "bundleID" : "com.apple.Preview",
+                  "frame" : [
                     [
                       0.25,
                       0.05
@@ -97,13 +99,13 @@
                       0.5
                     ]
                   ],
-                  "title": "Floor plan.pdf",
-                  "window": 2203
+                  "title" : "Floor plan.pdf",
+                  "window" : 2203
                 },
                 {
-                  "app": "Calendar",
-                  "bundleID": "com.apple.iCal",
-                  "frame": [
+                  "app" : "Calendar",
+                  "bundleID" : "com.apple.iCal",
+                  "frame" : [
                     [
                       0.1,
                       0.35
@@ -113,13 +115,13 @@
                       0.55
                     ]
                   ],
-                  "title": "Week",
-                  "window": 2204
+                  "title" : "Week",
+                  "window" : 2204
                 },
                 {
-                  "app": "Terminal",
-                  "bundleID": "com.apple.Terminal",
-                  "frame": [
+                  "app" : "Terminal",
+                  "bundleID" : "com.apple.Terminal",
+                  "frame" : [
                     [
                       0.55,
                       0.55
@@ -129,40 +131,40 @@
                       0.4
                     ]
                   ],
-                  "title": "~",
-                  "window": 2205
+                  "title" : "~",
+                  "window" : 2205
                 }
               ]
             },
             {
-              "app": "Mail",
-              "bundleID": "com.apple.mail",
-              "title": "Inbox",
-              "window": 1056
+              "app" : "Mail",
+              "bundleID" : "com.apple.mail",
+              "title" : "Inbox",
+              "window" : 1056
             },
             {
-              "app": "Messages",
-              "bundleID": "com.apple.MobileSMS",
-              "title": "Team",
-              "window": 1063
+              "app" : "Messages",
+              "bundleID" : "com.apple.MobileSMS",
+              "title" : "Team",
+              "window" : 1063
             },
             {
-              "app": "Calendar",
-              "bundleID": "com.apple.iCal",
-              "title": "This week",
-              "window": 1070
+              "app" : "Calendar",
+              "bundleID" : "com.apple.iCal",
+              "title" : "This week",
+              "window" : 1070
             }
           ],
-          "22222222-2222-2222-2222-222222222222": [
+          "22222222-2222-2222-2222-222222222222" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": "",
-              "windows": [
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : "",
+              "windows" : [
                 {
-                  "app": "Finder",
-                  "bundleID": "com.apple.finder",
-                  "frame": [
+                  "app" : "Finder",
+                  "bundleID" : "com.apple.finder",
+                  "frame" : [
                     [
                       0,
                       0
@@ -172,13 +174,13 @@
                       1
                     ]
                   ],
-                  "title": "Projects",
-                  "window": 2101
+                  "title" : "Projects",
+                  "window" : 2101
                 },
                 {
-                  "app": "Finder",
-                  "bundleID": "com.apple.finder",
-                  "frame": [
+                  "app" : "Finder",
+                  "bundleID" : "com.apple.finder",
+                  "frame" : [
                     [
                       0.5,
                       0
@@ -188,13 +190,13 @@
                       0.5
                     ]
                   ],
-                  "title": "Downloads",
-                  "window": 2102
+                  "title" : "Downloads",
+                  "window" : 2102
                 },
                 {
-                  "app": "Finder",
-                  "bundleID": "com.apple.finder",
-                  "frame": [
+                  "app" : "Finder",
+                  "bundleID" : "com.apple.finder",
+                  "frame" : [
                     [
                       0.5,
                       0.5
@@ -204,190 +206,191 @@
                       0.5
                     ]
                   ],
-                  "title": "Invoices",
-                  "window": 2103
+                  "title" : "Invoices",
+                  "window" : 2103
                 }
               ]
             },
             {
-              "app": "Safari",
-              "bundleID": "com.apple.Safari",
-              "title": "Project plan",
-              "window": 1035
+              "app" : "Safari",
+              "bundleID" : "com.apple.Safari",
+              "title" : "Project plan",
+              "window" : 1035
             },
             {
-              "app": "Pages",
-              "bundleID": "com.apple.iWork.Pages",
-              "title": "Quarterly report",
-              "window": 1042
+              "app" : "Pages",
+              "bundleID" : "com.apple.iWork.Pages",
+              "title" : "Quarterly report",
+              "window" : 1042
             },
             {
-              "app": "Numbers",
-              "bundleID": "com.apple.iWork.Numbers",
-              "title": "Budget 2026",
-              "window": 1049
+              "app" : "Numbers",
+              "bundleID" : "com.apple.iWork.Numbers",
+              "title" : "Budget 2026",
+              "window" : 1049
             }
           ]
         },
-        "name": "Work"
+        "name" : "Work"
       },
       {
-        "id": "081F1E78-C822-485B-893A-E6045E2867AE",
-        "layout": {
-          "11111111-1111-1111-1111-111111111111": [
+        "id" : "081F1E78-C822-485B-893A-E6045E2867AE",
+        "layout" : {
+          "11111111-1111-1111-1111-111111111111" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Messages",
-              "bundleID": "com.apple.MobileSMS",
-              "title": "Friends",
-              "window": 1098
+              "app" : "Messages",
+              "bundleID" : "com.apple.MobileSMS",
+              "title" : "Friends",
+              "window" : 1098
             },
             {
-              "app": "Notes",
-              "bundleID": "com.apple.Notes",
-              "title": "Shopping list",
-              "window": 1105
+              "app" : "Notes",
+              "bundleID" : "com.apple.Notes",
+              "title" : "Shopping list",
+              "window" : 1105
             }
           ],
-          "22222222-2222-2222-2222-222222222222": [
+          "22222222-2222-2222-2222-222222222222" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Music",
-              "bundleID": "com.apple.Music",
-              "title": "Library",
-              "window": 1077
+              "app" : "Music",
+              "bundleID" : "com.apple.Music",
+              "title" : "Library",
+              "window" : 1077
             },
             {
-              "app": "Photos",
-              "bundleID": "com.apple.Photos",
-              "title": "Holidays",
-              "window": 1084
+              "app" : "Photos",
+              "bundleID" : "com.apple.Photos",
+              "title" : "Holidays",
+              "window" : 1084
             },
             {
-              "app": "Safari",
-              "bundleID": "com.apple.Safari",
-              "title": "Recipes",
-              "window": 1091
+              "app" : "Safari",
+              "bundleID" : "com.apple.Safari",
+              "title" : "Recipes",
+              "window" : 1091
             }
           ]
         },
-        "name": "Evening"
+        "name" : "Evening"
       },
       {
-        "id": "C6EC9EC5-3010-4231-AE0E-65CFBA44B38B",
-        "layout": {
-          "11111111-1111-1111-1111-111111111111": [
+        "id" : "C6EC9EC5-3010-4231-AE0E-65CFBA44B38B",
+        "layout" : {
+          "11111111-1111-1111-1111-111111111111" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Notes",
-              "bundleID": "com.apple.Notes",
-              "title": "Speaker notes",
-              "window": 1119
+              "app" : "Notes",
+              "bundleID" : "com.apple.Notes",
+              "title" : "Speaker notes",
+              "window" : 1119
             },
             {
-              "app": "Safari",
-              "bundleID": "com.apple.Safari",
-              "title": "Live demo",
-              "window": 1126
+              "app" : "Safari",
+              "bundleID" : "com.apple.Safari",
+              "title" : "Live demo",
+              "window" : 1126
             }
           ],
-          "22222222-2222-2222-2222-222222222222": [
+          "22222222-2222-2222-2222-222222222222" : [
             {
-              "app": "Keynote",
-              "bundleID": "com.apple.iWork.Keynote",
-              "title": "Product launch",
-              "window": 1112
+              "app" : "Keynote",
+              "bundleID" : "com.apple.iWork.Keynote",
+              "title" : "Product launch",
+              "window" : 1112
             },
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             }
           ]
         },
-        "name": "Presentation"
+        "name" : "Presentation"
       }
     ],
-    "selected": "54992E03-D3E4-425A-8420-2B94CA55070A"
+    "selected" : "54992E03-D3E4-425A-8420-2B94CA55070A"
   },
-  "11111111-1111-1111-1111-111111111111+22222222-2222-2222-2222-222222222222+33333333-3333-3333-3333-333333333333": {
-    "layouts": [
+  "11111111-1111-1111-1111-111111111111+22222222-2222-2222-2222-222222222222+33333333-3333-3333-3333-333333333333" : {
+    "defaultID" : "681D51B2-A76B-4297-A7D3-0A203D1A57EF",
+    "layouts" : [
       {
-        "id": "681D51B2-A76B-4297-A7D3-0A203D1A57EF",
-        "layout": {
-          "11111111-1111-1111-1111-111111111111": [
+        "id" : "681D51B2-A76B-4297-A7D3-0A203D1A57EF",
+        "layout" : {
+          "11111111-1111-1111-1111-111111111111" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Mail",
-              "bundleID": "com.apple.mail",
-              "title": "Inbox",
-              "window": 1161
+              "app" : "Mail",
+              "bundleID" : "com.apple.mail",
+              "title" : "Inbox",
+              "window" : 1161
             },
             {
-              "app": "Music",
-              "bundleID": "com.apple.Music",
-              "title": "Focus",
-              "window": 1168
+              "app" : "Music",
+              "bundleID" : "com.apple.Music",
+              "title" : "Focus",
+              "window" : 1168
             }
           ],
-          "22222222-2222-2222-2222-222222222222": [
+          "22222222-2222-2222-2222-222222222222" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Safari",
-              "bundleID": "com.apple.Safari",
-              "title": "References",
-              "window": 1147
+              "app" : "Safari",
+              "bundleID" : "com.apple.Safari",
+              "title" : "References",
+              "window" : 1147
             },
             {
-              "app": "Pages",
-              "bundleID": "com.apple.iWork.Pages",
-              "title": "Brief",
-              "window": 1154
+              "app" : "Pages",
+              "bundleID" : "com.apple.iWork.Pages",
+              "title" : "Brief",
+              "window" : 1154
             }
           ],
-          "33333333-3333-3333-3333-333333333333": [
+          "33333333-3333-3333-3333-333333333333" : [
             {
-              "app": "Biurko",
-              "bundleID": "desktop",
-              "title": ""
+              "app" : "Biurko",
+              "bundleID" : "desktop",
+              "title" : ""
             },
             {
-              "app": "Freeform",
-              "bundleID": "com.apple.freeform",
-              "title": "Moodboard",
-              "window": 1133
+              "app" : "Freeform",
+              "bundleID" : "com.apple.freeform",
+              "title" : "Moodboard",
+              "window" : 1133
             },
             {
-              "app": "Photos",
-              "bundleID": "com.apple.Photos",
-              "title": "Shoot",
-              "window": 1140
+              "app" : "Photos",
+              "bundleID" : "com.apple.Photos",
+              "title" : "Shoot",
+              "window" : 1140
             }
           ]
         },
-        "name": "Studio"
+        "name" : "Studio"
       }
     ],
-    "selected": "681D51B2-A76B-4297-A7D3-0A203D1A57EF"
+    "selected" : "681D51B2-A76B-4297-A7D3-0A203D1A57EF"
   }
 }

@@ -68,6 +68,10 @@ wygląd wynika z nich sam.
     („Ustaw jako domyślny”); po usunięciu domyślnego przejmuje go pierwszy na liście,
   - skrót, np. `⌃⌥1` (11 pt, kolor trzeciorzędny). Tylko przy układach podłączonego zestawu
     i tylko dla pozycji 1–9; układy innych zestawów nie mają skrótu.
+  - gdy w wierszu brakuje miejsca (od 2026-12-13): najpierw znika skrót, potem „DOMYŚLNY”, a
+    potem „BIEŻĄCY” skraca się do pierwszej litery słowa w języku apki (pl B/D, en C/D, es A/P,
+    zh 当/默), w okrągłej kapsułce tego samego koloru; całe słowo z opisem w podpowiedzi
+    i dla VoiceOver. Powód: hiszpańskie „PREDETERMINADO” wypychało ⋯ poza pasek.
 - Oglądany: zwykłe zaznaczenie listy (tło akcentu, biały tekst). Kapsułki i obwódka są niezależne
   od zaznaczenia. Dwuklik w układ podłączonego zestawu przywraca go.
 - Ostatni wiersz pod układami: „+ Zapisz jako nowy…” (kolor drugorzędny). To jedyne miejsce tej

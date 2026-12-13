@@ -1753,10 +1753,13 @@ struct LayoutRow: View {
             }
             Spacer(minLength: 4)
             if current, model.differs(key) { WarnMark().font(.system(size: 11)) }
-            // Pills first; the shortcut gives way when the sidebar is too narrow for all.
+            // Pills first; when the sidebar is too narrow the shortcut gives way, then DEFAULT and
+            // then CURRENT shrink to their first letter (long words: Spanish "PREDETERMINADO").
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { pills; shortcut }
-                HStack(spacing: 4) { pills }
+                HStack(spacing: 4) { pills(); shortcut }
+                HStack(spacing: 4) { pills() }
+                HStack(spacing: 4) { pills(short: 1) }
+                HStack(spacing: 4) { pills(short: 2) }
             }
             Menu { LayoutActions(key: key, layout: layout) } label: {
                 Image(systemName: "ellipsis.circle")
@@ -1773,17 +1776,27 @@ struct LayoutRow: View {
         .contextMenu { LayoutActions(key: key, layout: layout) }   // right click: the same as ⋯ (a left click still selects)
     }
 
-    @ViewBuilder private var pills: some View {
+    /// `short`: 0 both words, 1 DEFAULT as its first letter, 2 both as first letters (then the
+    /// word and its meaning are in the tooltip and read by VoiceOver).
+    @ViewBuilder private func pills(short: Int = 0) -> some View {
         if current {
             // Its own color, so it still stands out on the selected (accent) row.
-            Text("BIEŻĄCY").rowPill().foregroundStyle(.white).background(Capsule().fill(Color.okFill))
-                .help("Ostatnio przywrócony albo zapisany układ tego zestawu")
+            pill("BIEŻĄCY", letter: short >= 2, help: "Ostatnio przywrócony albo zapisany układ tego zestawu")
+                .foregroundStyle(.white).background(Capsule().fill(Color.okFill))
         }
         if model.sets[key]?.defaultID == layout.id {
-            Text("DOMYŚLNY").rowPill().foregroundStyle(.secondary)
+            pill("DOMYŚLNY", letter: short >= 1, help: "Ten układ wraca po podłączeniu tych monitorów")
+                .foregroundStyle(.secondary)
                 .overlay(Capsule().strokeBorder(.secondary.opacity(0.6), lineWidth: 1))
-                .help("Ten układ wraca po podłączeniu tych monitorów")
         }
+    }
+
+    private func pill(_ word: String.LocalizationValue, letter: Bool, help: String.LocalizationValue) -> some View {
+        let w = String(localized: word), h = String(localized: help)
+        return Text(verbatim: letter ? String(w.prefix(1)) : w).rowPill()
+            .frame(minWidth: letter ? 17 : nil)   // a letter: a round badge, not a sliver
+            .help(letter ? w.capitalized + ": " + h : h)
+            .accessibilityLabel(Text(verbatim: w.capitalized))
     }
 
     @ViewBuilder private var shortcut: some View {

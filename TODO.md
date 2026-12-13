@@ -179,3 +179,12 @@ dokumentacja, test na prawdziwym odłączeniu monitora.
 
 - ✅ (2026-12-12) Dwuklik w układ podłączonego zestawu przywraca go (oba wyglądy); jedno
   kliknięcie w zestaw monitorów zwija go albo rozwija (zwykły wygląd, 2026-12-13; najpierw był dwuklik).
+
+## Kolejność apek w podglądzie monitora (2026-12-13) — pomysł
+
+- W oknie, w podglądzie monitora (kafelki), zmieniać kolejność apek w zapisanym układzie:
+  przeciąganie kafelka w prawo / w lewo, a także w górę / w dół, bo kafelki zawijają się
+  w rzędy, a numer na kafelku pokazuje, na którym miejscu paska apka stanie.
+- Do ustalenia: czy zmiana od razu zapisuje układ, czy dopiero „Zapisz”; czy działa też na
+  układzie podłączonego zestawu, który jest na ekranie (wtedy różnica z ekranem → ▲ i
+  „Przywróć” przestawia przestrzenie); neon; przenoszenie między monitorami.

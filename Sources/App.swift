@@ -112,6 +112,7 @@ final class Model: ObservableObject {
     private var windowTimer: Timer?
     private var watcher: Timer?
     private var arrows: Any?
+    private var clicks: Any?
 
     init() {
         liveWindows = liveDesktopWindows(liveDisplays(), titles: false)   // no "missing" flash at start
@@ -144,6 +145,25 @@ final class Model: ObservableObject {
                   self.naming == nil, self.renaming == nil, self.deleting == nil, !self.panelSettingsOpen,
                   self.key(e.keyCode) else { return e }
             return nil   // handled: the sidebar list would otherwise also move its row or fold the set
+        }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+            self?.sidebarDoubleClick(e); return e
+        }
+    }
+
+    /// Double click in the sidebar, once the list has handled the click: on a layout of the connected
+    /// set it restores it. Only when the click selected the row it is on (not "Zapisz jako nowy…").
+    /// A set's row folds or opens on one click (its button), so nothing here for it.
+    private func sidebarDoubleClick(_ e: NSEvent) {
+        guard e.clickCount == 2, let hit = e.window?.contentView?.hitTest(e.locationInWindow), !(hit is NSButton) else { return }
+        var v: NSView? = hit
+        while let x = v, !(x is NSTableView) { v = x.superview }
+        guard let table = v as? NSTableView else { return }
+        let row = table.row(at: table.convert(e.locationInWindow, from: nil))
+        DispatchQueue.main.async { [self] in
+            guard row >= 0, table.selectedRow == row, let key = selection else { return }
+            if let id = viewedID, let l = layouts(key).first(where: { $0.id == id }),
+               key == current, renaming != id, l.name != nil, trusted, !busy { restore(key, id) }
         }
     }
 
@@ -263,7 +283,7 @@ final class Model: ObservableObject {
         if t, watcher == nil {
             watcher = startWatch(autoSave: { UserDefaults.standard.bool(forKey: "autoSave") },
                                  autoRestore: { UserDefaults.standard.object(forKey: "autoRestore") as? Bool ?? true },
-                                 restore: { [weak self] in self?.restoreNow(openApps: false) })
+                                 restore: { [weak self] switched in self?.refresh(); self?.restoreNow(openApps: false, switched: switched) })
         }
         let all = loadSets(), key = profileKey(), order = liveAppOrder()
         if all != sets { sets = all }
@@ -444,6 +464,7 @@ final class Model: ObservableObject {
         var all = loadSets()
         all[current, default: LayoutSet(layouts: [], selected: n.id)].layouts.append(n)
         all[current]?.selected = n.id
+        all[current]?.fixDefault()   // the set's first layout is its default
         try? writeSets(all)
         selection = current; viewedID = nil; expanded.insert(current)
         refresh()
@@ -492,8 +513,12 @@ final class Model: ObservableObject {
         edit(key) { s in
             s.layouts.removeAll { $0.id == id }
             if s.selected == id { s.selected = neighbor ?? "" }
+            s.fixDefault()   // a deleted default passes to the first layout
         }
     }
+
+    /// The layout the watcher restores after set `key` is connected (DEFAULT).
+    func setDefault(_ key: String, _ id: String) { edit(key) { $0.defaultID = id } }
 
     /// Layout shortcut (⌃⌥N) and a click on a layout in the menu bar: restores the layout at that
     /// position of the connected set, opening missing apps when the setting says so; a position
@@ -965,7 +990,10 @@ struct MenuContent: View {
                     // A tick on the layout on screen; a click restores it (and selects it).
                     Toggle(isOn: Binding(get: { model.sets[model.current]?.selected == l.id },
                                          set: { _ in model.restorePosition(i + 1) })) {
-                        Text(verbatim: "\(i + 1). \(model.name(of: l))" + (Hotkeys.layoutLabel(i + 1).map { "    " + $0 } ?? ""))
+                        // ✓ = CURRENT; the default gets a note after its name.
+                        Text(verbatim: "\(i + 1). \(model.name(of: l))")
+                            + (model.sets[model.current]?.defaultID == l.id ? Text(" · domyślny") : Text(verbatim: ""))
+                            + Text(verbatim: Hotkeys.layoutLabel(i + 1).map { "    " + $0 } ?? "")
                     }
                     .disabled(model.busy || !model.trusted)
                 }
@@ -1104,9 +1132,31 @@ extension Color {
     static let okFill = Color(red: 0x1E / 255, green: 0x7B / 255, blue: 0x34 / 255)
 }
 
-/// TERAZ, NA EKRANIE, PODGLĄD: the small capsules' type and spacing, one for all.
+/// BIEŻĄCY, DOMYŚLNY, NA EKRANIE, PODGLĄD: the small capsules' type and spacing, one for all.
 extension Text {
     func pill() -> some View { font(.caption2.weight(.bold)).tracking(0.5).padding(.horizontal, 7).padding(.vertical, 3) }
+    /// Smaller, for a layout row: two of them and the name must fit the sidebar.
+    func rowPill() -> some View { font(.system(size: 9, weight: .bold)).padding(.horizontal, 4).padding(.vertical, 2).fixedSize() }
+}
+
+extension View {
+    /// The green frame of what is connected now: a folded set's row, or an open set's CURRENT layout.
+    /// Drawn with the row's own content, not as `listRowBackground`. Always there, only its color
+    /// changes, so the row's view stays the same one.
+    func currentFrame(_ on: Bool) -> some View {
+        padding(.horizontal, 6).padding(.vertical, 3)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color.ok : .clear, lineWidth: 1.5))
+    }
+}
+
+/// The screen differs from the CURRENT layout: on that layout's row, or on its folded set.
+struct WarnMark: View {
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .foregroundStyle(Color.warn)
+            .help("Obecny układ jest inny niż zapis")
+            .accessibilityLabel("Obecny układ jest inny niż zapis")
+    }
 }
 
 struct ContentView: View {
@@ -1152,23 +1202,19 @@ struct ContentView: View {
         .frame(height: 30)
         Divider()
         NavigationSplitView(columnVisibility: $model.columns) {
+            // A flat list with our own fold arrow, not DisclosureGroup: its outline view left the
+            // selected row's old view behind, drawn over the rows, whenever a set opened above it
+            // (macOS 27, seen on the real window, 2026-12-13; with or without animation).
             List(selection: listSelection) { ForEach(model.profiles, id: \.self) { key in
-                DisclosureGroup(isExpanded: Binding(get: { model.expanded.contains(key) },
-                                                    set: { if $0 { model.expanded.insert(key) } else { model.expanded.remove(key) } })) {
-                    ForEach(Array(model.layouts(key).enumerated()), id: \.element.id) { i, l in
-                        LayoutRow(key: key, layout: l, position: i + 1).tag(key + "\n" + l.id)
-                    }
-                    .onMove { model.move(key, $0, $1) }
-                    if key == model.current {
-                        Button { model.askNew() } label: { Label("Zapisz jako nowy…", systemImage: "plus.square.on.square").lineLimit(1) }
-                            .guideAnchor(.saveAsNew)
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                            .disabled(!model.trusted)
-                    }
+                // One click on the set's row picks it and folds or opens it (the arrow is only a sign).
+                Button {
+                    model.selection = key; model.viewedID = nil
+                    if model.expanded.contains(key) { model.expanded.remove(key) } else { model.expanded.insert(key) }
                 } label: {
-                // On the title's line, like the disclosure arrow before it.
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(model.expanded.contains(key) ? 90 : 0)).frame(width: 12)
+                        .accessibilityHidden(true)
                     Image(systemName: key.contains("+") ? "display.2" : "laptopcomputer")
                         .frame(width: 22)
                         .accessibilityHidden(true)   // the set's name follows
@@ -1179,25 +1225,35 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
-                    if model.differs(key) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.warn)
-                            .help("Obecny układ jest inny niż zapis")
-                            .accessibilityLabel("Obecny układ jest inny niż zapis")
-                    }
-                    if key == model.current {
-                        // Its own color, so it still stands out on the selected (accent) row.
-                        Text("TERAZ")
-                            .pill()
-                            .foregroundStyle(.white)
-                            .background(Capsule().fill(Color.okFill))
-                            .help("Ten zestaw monitorów jest teraz podłączony")
-                    }
+                    // Open, the warning sits on the CURRENT layout's row (LayoutRow); folded, here.
+                    if model.differs(key), !model.expanded.contains(key) { WarnMark() }
                 }
                 .padding(.vertical, 2)
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(model.expanded.contains(key) ? Text("Zwiń") : Text("Rozwiń"))
+                // The connected set, folded: a green frame (open, the frame is on its CURRENT layout).
+                .currentFrame(key == model.current && !model.expanded.contains(key))
+                .accessibilityValue(key == model.current ? Text("Podłączony") : Text(verbatim: ""))
                 .tag(key)
+                if model.expanded.contains(key) {
+                    ForEach(Array(model.layouts(key).enumerated()), id: \.element.id) { i, l in
+                        LayoutRow(key: key, layout: l, position: i + 1).padding(.leading, 22).tag(key + "\n" + l.id)
+                    }
+                    .onMove { model.move(key, $0, $1) }
+                    if key == model.current {
+                        Button { model.askNew() } label: { Label("Zapisz jako nowy…", systemImage: "plus.square.on.square").lineLimit(1) }
+                            .guideAnchor(.saveAsNew)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .disabled(!model.trusted)
+                            .padding(.leading, 22)
+                    }
                 }
             } }
+            // Double click: `Model.sidebarDoubleClick`, not gestures on the rows (they swallow the
+            // click that selects).
             .safeAreaInset(edge: .top) {
                 // The toggle belongs to the sidebar: its own header row, at the column's right edge.
                 HStack {
@@ -1210,7 +1266,7 @@ struct ContentView: View {
                 .padding(.vertical, 8)
             }
             .safeAreaInset(edge: .bottom) { SidebarStatus().padding(12) }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+            .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 360)   // 280: a layout row with ▲ and both pills still fits; 300: it keeps its name
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
@@ -1666,6 +1722,21 @@ struct ProfileView: View {
 
 /// A layout in the sidebar tree: position, name (a field when unnamed or being renamed), a green
 /// tick on the one on screen, ⋯ with rename and delete; drag to reorder.
+/// A layout's actions: its ⋯ menu and, the same, its right-click menu in the sidebar.
+struct LayoutActions: View {
+    @EnvironmentObject var model: Model
+    let key: String
+    let layout: NamedLayout
+
+    var body: some View {
+        Button("Zmień nazwę…") { model.commitRenaming(); model.drafts[layout.id] = layout.name ?? ""; model.renaming = layout.id }
+        Button("Ustaw jako domyślny") { model.setDefault(key, layout.id) }
+            .disabled(model.sets[key]?.defaultID == layout.id)
+        Divider()
+        Button("Usuń układ…", role: .destructive) { model.deleteLayout(key, layout.id) }
+    }
+}
+
 struct LayoutRow: View {
     @EnvironmentObject var model: Model
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""   // redraws the shortcut label when it changes
@@ -1675,38 +1746,55 @@ struct LayoutRow: View {
     let position: Int
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {   // 6, not 8: room for ▲ and both pills
             Text(verbatim: "\(position)").monospacedDigit().foregroundStyle(.secondary).frame(width: 20, alignment: .trailing)
             if layout.name == nil || model.renaming == layout.id { field } else {
-                Text(verbatim: layout.name ?? "").lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(verbatim: layout.name ?? "").lineLimit(1).truncationMode(.tail).frame(minWidth: 20, alignment: .leading).layoutPriority(1)
             }
             Spacer(minLength: 4)
-            if key == model.current, let s = Hotkeys.layoutLabel(position) {
-                Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+            if current, model.differs(key) { WarnMark().font(.system(size: 11)) }
+            // Pills first; the shortcut gives way when the sidebar is too narrow for all.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { pills; shortcut }
+                HStack(spacing: 4) { pills }
             }
-            if key == model.current, model.sets[key]?.selected == layout.id {
-                Image(systemName: "checkmark.circle.fill")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, .green)
-                    .font(.system(size: 14))
-                    .help("Ten układ jest teraz na ekranie")
-                    .accessibilityLabel("Na ekranie")
-            }
-            Menu {
-                Button("Zmień nazwę…") { model.commitRenaming(); model.drafts[layout.id] = layout.name ?? ""; model.renaming = layout.id }
-                Button("Usuń układ…", role: .destructive) { model.deleteLayout(key, layout.id) }
-            } label: {
+            Menu { LayoutActions(key: key, layout: layout) } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .foregroundStyle(.secondary)
-            .help("Zmień nazwę albo usuń")
-            .accessibilityLabel("Zmień nazwę albo usuń")
+            .help("Zmień nazwę, ustaw jako domyślny albo usuń")
+            .accessibilityLabel("Zmień nazwę, ustaw jako domyślny albo usuń")
         }
         .frame(minHeight: 28)
+        .currentFrame(current)
+        .contextMenu { LayoutActions(key: key, layout: layout) }   // right click: the same as ⋯ (a left click still selects)
     }
+
+    @ViewBuilder private var pills: some View {
+        if current {
+            // Its own color, so it still stands out on the selected (accent) row.
+            Text("BIEŻĄCY").rowPill().foregroundStyle(.white).background(Capsule().fill(Color.okFill))
+                .help("Ostatnio przywrócony albo zapisany układ tego zestawu")
+        }
+        if model.sets[key]?.defaultID == layout.id {
+            Text("DOMYŚLNY").rowPill().foregroundStyle(.secondary)
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.6), lineWidth: 1))
+                .help("Ten układ wraca po podłączeniu tych monitorów")
+        }
+    }
+
+    @ViewBuilder private var shortcut: some View {
+        if key == model.current, let s = Hotkeys.layoutLabel(position) {
+            Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+        }
+    }
+
+    /// The set's selected layout (last restored or saved), shown only on the connected set.
+    private var current: Bool { key == model.current && model.sets[key]?.selected == layout.id }
+
 
     private var invalid: Bool { model.draftInvalid(key, layout) }
 
@@ -1993,8 +2081,8 @@ struct SpaceTile: View {
             missingWindows > 0 ? (String(localized: "Brak okien: \(missingWindows)"), Color.bad)
                 : windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Color.moved)
                 : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Color.moved) : nil
-        case .moved: (String(localized: "Przestawione") + " › \(tile.now)", Color.moved)
-        case .unsaved: (String(localized: "Nie zapisane"), Color.new)
+        case .moved: (tile.other.map { String(localized: "Na monitorze \($0)") } ?? String(localized: "Przestawione") + " › \(tile.now)", Color.moved)
+        case .unsaved: (tile.other.map { String(localized: "Z monitora \($0)") } ?? String(localized: "Nie zapisane"), Color.new)
         case .missing: (entry.isDesktop ? String(localized: "Brak biurka") : String(localized: "Nie otwarte"), Color.bad)
         case .noFullScreen: (String(localized: "Nie na pełnym ekranie"), Color.bad)
         }

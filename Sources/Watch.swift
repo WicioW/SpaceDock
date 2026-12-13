@@ -137,7 +137,7 @@ private func returnTo(_ shown: [(id: Int, window: CGWindowID?)], _ front: NSRunn
 /// read on every tick, so the app's setting applies at once.
 @discardableResult
 func startWatch(autoSave: @escaping () -> Bool, autoRestore: @escaping () -> Bool = { true },
-                restore: @escaping () -> Void = { runRestore() }) -> Timer {
+                restore: @escaping (_ switched: Bool) -> Void = { _ in runRestore() }) -> Timer {
     // Monitor changes are detected by polling the display set: CGDisplayRegisterReconfigurationCallback
     // never fired in this CLI (test 2026-11-16, docs/experiments.md T32), while the polled list updates.
     var key = profileKey(), lastChange = Date.distantPast, pending = false
@@ -161,7 +161,7 @@ func startWatch(autoSave: @escaping () -> Bool, autoRestore: @escaping () -> Boo
             pending = false
             log("Zmiana monitorów → zestaw \(key), monitorów: \(activeMonitors().count)")
             if loadAll()[key] == nil { log("Brak zapisu dla tego zestawu, nic nie przestawiam") }
-            else if autoRestore() { restore() }
+            else if autoRestore() { restore(selectDefault(key)) }   // always the set's default layout
             else { log("Przywracanie ręczne: kliknij Przywróć") }
             seen = liveAppOrder(); seenSince = Date()
         }

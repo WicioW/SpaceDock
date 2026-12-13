@@ -450,7 +450,17 @@ struct NamedLayout: Codable, Equatable {
 struct LayoutSet: Codable, Equatable {
     var layouts: [NamedLayout]
     var selected: String
+    /// The layout the watcher restores after this set is connected (DEFAULT in the window). nil
+    /// only in files from before 0.4.6, where `loadSets` sets it to the selected one.
+    var defaultID: String? = nil
     var current: NamedLayout? { layouts.first { $0.id == selected } }
+
+    /// Every set with layouts has a default: an old file's (none yet) is its selected layout, and
+    /// one that is gone (deleted) passes to the first layout on the list.
+    mutating func fixDefault() {
+        if layouts.contains(where: { $0.id == defaultID }) { return }
+        defaultID = defaultID == nil && layouts.contains(where: { $0.id == selected }) ? selected : layouts.first?.id
+    }
 }
 
 /// Several layouts per set. The old `layouts.json` (one layout per set) stays as it was, so an
@@ -460,7 +470,12 @@ let setsStore = UserDefaults.standard.string(forKey: "setsFile").map { URL(fileU
     ?? store.deletingLastPathComponent().appendingPathComponent("layout-sets.json")
 
 func loadSets() -> [String: LayoutSet] {
-    if let data = try? Data(contentsOf: setsStore) { return (try? JSONDecoder().decode([String: LayoutSet].self, from: data)) ?? [:] }
+    if let data = try? Data(contentsOf: setsStore) {
+        let read = (try? JSONDecoder().decode([String: LayoutSet].self, from: data)) ?? [:]
+        let sets = read.mapValues { var s = $0; s.fixDefault(); return s }
+        if sets != read { try? writeSets(sets) }   // once: the defaults stay put from now on
+        return sets
+    }
     let legacy = (try? JSONDecoder().decode([String: Layout].self, from: Data(contentsOf: store))) ?? [:]
     let sets = migrate(legacy)
     if !sets.isEmpty { try? writeSets(sets) }   // written once, so the new ids stay the same from now on
@@ -471,7 +486,7 @@ func loadSets() -> [String: LayoutSet] {
 func migrate(_ legacy: [String: Layout]) -> [String: LayoutSet] {
     legacy.mapValues { l in
         let n = NamedLayout(name: nil, layout: l)
-        return LayoutSet(layouts: [n], selected: n.id)
+        return LayoutSet(layouts: [n], selected: n.id, defaultID: n.id)
     }
 }
 
@@ -759,9 +774,20 @@ func storing(_ layout: Layout, in sets: [String: LayoutSet], key: String) -> [St
         sets[key] = s
     } else {
         let n = NamedLayout(name: nil, layout: layout)
-        sets[key] = LayoutSet(layouts: (sets[key]?.layouts ?? []) + [n], selected: n.id)
+        sets[key] = LayoutSet(layouts: (sets[key]?.layouts ?? []) + [n], selected: n.id, defaultID: sets[key]?.defaultID)
+        sets[key]?.fixDefault()   // a set's first layout is its default
     }
     return sets
+}
+
+/// Before the watcher's restore: the set's default becomes its selected layout, so the restore
+/// (which reads the selected one) puts the default on screen. True when that changed the layout.
+func selectDefault(_ key: String) -> Bool {
+    var sets = loadSets()
+    guard let d = sets[key]?.defaultID, sets[key]?.selected != d else { return false }
+    sets[key]?.selected = d
+    try? writeSets(sets)
+    return true
 }
 
 func writeSets(_ sets: [String: LayoutSet]) throws {
@@ -884,6 +910,9 @@ func selftest() {
     // live neighbour, or first)
     let diff = layoutDiff(saved: ["L": [en(d), en("A"), en("B")]], live: ["L": [sp(4, "Y"), sp(1, d), sp(3, "X"), sp(2, "A")]]) { en($0.bundle) }
     precondition(diff["L"]!.map { "\($0.entry.bundleID):\($0.mark)" } == ["Y:unsaved", "\(d):none", "X:unsaved", "A:none", "B:missing"])
+    // A saved Space standing on the other display: elsewhere at its saved place, a guest where it is.
+    let cross = layoutDiff(saved: ["L": [en("A")], "R": [en("B")]], live: ["L": [sp(1, "B")], "R": [sp(2, "A")]]) { en($0.bundle) }
+    precondition(cross["L"]!.map(\.mark) == [.guest("R"), .elsewhere("R")] && cross["R"]!.map(\.mark) == [.guest("L"), .elsewhere("L")])
     // after a restart window numbers are reused: B's old number now on an A window must not win
     precondition(tl(["L": [sp(10, "A", 93), sp(11, "B", 7)]], ["L": [en("B", 93), en("A", 1)]]) == ["L": [11, 10]])
     // drag check: placed right after `after` (or first); aim error from what really moved
@@ -988,6 +1017,20 @@ func selftest() {
     let pairs = matchWindows(saved: [sw("F", 9, "a"), sw("F", 1, "b"), sw("G", nil, "")],
                              live: [lw("F", 5, "b"), lw("F", 6, "a"), lw("G", 7, ""), lw("F", 1, "x")])
     precondition(pairs.map(\.saved) == [0, 1, 2] && pairs.map(\.live) == [1, 3, 2])
+    // default layout: an old file's is the selected one; a deleted one passes to the first
+    // layout; a set's first save is its default, a later save into it keeps the default
+    let la = NamedLayout(name: "a", layout: [:]), lb = NamedLayout(name: "b", layout: [:])
+    var legacySet = LayoutSet(layouts: [la, lb], selected: lb.id); legacySet.fixDefault()
+    precondition(legacySet.defaultID == lb.id)
+    var gone = LayoutSet(layouts: [la, lb], selected: la.id, defaultID: "deleted"); gone.fixDefault()
+    precondition(gone.defaultID == la.id)
+    let first = storing([:], in: [:], key: "K")["K"]!
+    precondition(first.defaultID == first.selected)
+    var unselected = LayoutSet(layouts: [la], selected: "", defaultID: la.id)
+    let second = storing([:], in: ["K": unselected], key: "K")["K"]!
+    precondition(second.defaultID == la.id && second.selected != la.id)
+    unselected.layouts = []; unselected.fixDefault()
+    precondition(unselected.defaultID == nil)
     print("selftest OK")
 }
 

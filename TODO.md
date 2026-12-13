@@ -166,3 +166,16 @@ dokumentacja, test na prawdziwym odłączeniu monitora.
 - ✅ (2026-12-12) Sprawdzenie raz po starcie (delegat Sparkle `willScheduleUpdateCheckAfterDelay`;
   z `applicationDidFinishLaunching` Sparkle odmawia: „sessionInProgress”). Wcześniej po starcie
   niebieska ikona mogła się nie pojawić przez dobę.
+
+## Domyślny układ zestawu monitorów (2026-12-12)
+
+- ✅ (2026-12-12) Pill „DOMYŚLNY” (EN „DEFAULT”) przy jednym układzie każdego zestawu: pierwszy
+  zapisany, zmiana w ⋯ / prawym przyciskiem, po usunięciu przejmuje pierwszy na liście. Automat po
+  podłączeniu zawsze przywraca domyślny. „TERAZ” zastąpione zieloną obwódką (zwinięty zestaw albo
+  wiersz BIEŻĄCY rozwiniętego) i pillem „BIEŻĄCY”; ▲ przy wierszu BIEŻĄCY. Neon: bieżący = kolor
+  wiersza, „DOMYŚLNY” w ramce, bez 現. Opis: docs/design-handoff-layouts.md.
+
+## Podwójne kliknięcie (2026-12-12)
+
+- ✅ (2026-12-12) Dwuklik w układ podłączonego zestawu przywraca go (oba wyglądy); jedno
+  kliknięcie w zestaw monitorów zwija go albo rozwija (zwykły wygląd, 2026-12-13; najpierw był dwuklik).

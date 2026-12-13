@@ -51,22 +51,29 @@ wygląd wynika z nich sam.
 ### Pasek boczny
 
 - Zestaw monitorów jest wierszem z trójkątem rozwijania (▶ / ▼, 9 pt, kolor drugorzędny) przed
-  ikoną. Podpis pod nazwą: „3 układy · 7 przestrzeni”. Znaczki „TERAZ” i trójkąt ostrzegawczy
-  zostają jak dziś.
+  ikoną. Podpis pod nazwą: „3 układy · 7 przestrzeni”. Od 0.4.6 bez znaczka „TERAZ”: podłączony
+  zestaw, zwinięty, ma zieloną obwódkę (1,5 pt, promień 7 pt); rozwinięty oddaje ją wierszowi
+  BIEŻĄCY. Trójkąt ostrzegawczy stoi przy wierszu BIEŻĄCY, a przy zwiniętym zestawie na jego
+  wierszu. Jedno kliknięcie w zestaw zwija go albo rozwija.
 - Rozwinięty zestaw pokazuje pod sobą wiersze układów, wcięte o 30 pt względem wiersza zestawu.
   Podłączony zestaw jest rozwinięty domyślnie; pozostałe zwinięte.
 - Wiersz układu, wysokość min. 28 pt, promień 6 pt, od lewej:
   - numer pozycji (cyfry tabelaryczne, kolor drugorzędny, szerokość 14 pt, do prawej),
   - nazwa (ucinana wielokropkiem),
-  - zielone kółko z białym ptaszkiem 14 pt, tylko przy układzie na ekranie,
+  - trójkąt ostrzegawczy, gdy ekran różni się od układu BIEŻĄCY,
+  - kapsułka „BIEŻĄCY” (zielona, biały tekst) przy wybranym układzie podłączonego zestawu
+    (ostatnio przywrócony albo zapisany), z zieloną obwódką całego wiersza,
+  - kapsułka „DOMYŚLNY” (szary obrys) przy układzie, który automat przywraca po podłączeniu;
+    w każdym zestawie dokładnie jeden, pierwszy zapisany; zmiana w ⋯ albo pod prawym przyciskiem
+    („Ustaw jako domyślny”); po usunięciu domyślnego przejmuje go pierwszy na liście,
   - skrót, np. `⌃⌥1` (11 pt, kolor trzeciorzędny). Tylko przy układach podłączonego zestawu
     i tylko dla pozycji 1–9; układy innych zestawów nie mają skrótu.
-- Oglądany: zwykłe zaznaczenie listy (tło akcentu, biały tekst). Zielony ptaszek jest niezależny
-  od zaznaczenia.
+- Oglądany: zwykłe zaznaczenie listy (tło akcentu, biały tekst). Kapsułki i obwódka są niezależne
+  od zaznaczenia. Dwuklik w układ podłączonego zestawu przywraca go.
 - Ostatni wiersz pod układami: „+ Zapisz jako nowy…” (kolor drugorzędny). To jedyne miejsce tej
   akcji w oknie; w nagłówku nie ma czwartego przycisku.
 - Bez nazwy (po aktualizacji): w miejscu nazwy pole tekstowe z podpowiedzią „Nadaj nazwę”;
-  numer, ptaszek i skrót bez zmian. Nic nie jest zablokowane.
+  numer, kapsułki i skrót bez zmian. Nic nie jest zablokowane.
 - Zmiana kolejności: przeciąganie wierszy w obrębie zestawu. Numery i skróty przeliczają się od
   razu.
 
@@ -140,8 +147,11 @@ to „teraz”, więc jest w `th.k`.
 - Wiersz układu: wysokość 19 pt, odstępy wewnętrzne 0 / 6 pt, elementy co 6 pt:
   - numer `01` (Orbitron 700, 10 pt),
   - nazwa (Chakra Petch 700, 11 pt, odstęp liter 0,03 em, ucinana wielokropkiem),
-  - znaczek 現: kwadrat 14 × 14 pt, ramka 1 pt w kolorze tekstu, znak 10 pt (Hiragino Mincho
-    900), mruga twardo co 1,2 s jak heks podłączonego zestawu. Tylko przy układzie na ekranie,
+  - od 0.4.6 bez znaczka 現: układ BIEŻĄCY (na ekranie) to sam kolor wiersza `th.k`, bez mrugania,
+  - żółty „▲” w ramce 1 pt `th.w`, gdy ekran różni się od układu BIEŻĄCY (zestaw niewybrany w
+    liście ma go na swoim wierszu),
+  - „DOMYŚLNY” (JetBrains Mono 500, 9 pt) w ramce 1 pt `th.s` przy układzie domyślnym, bez znaków
+    japońskich; „Ustaw jako domyślny” w akcjach pod ⋯,
   - skrót `⌃⌥1` (JetBrains Mono 500, 10 pt).
 - Kolory wiersza:
 
@@ -151,7 +161,8 @@ to „teraz”, więc jest w `th.k`.
   | na ekranie, nie oglądany | `th.k` | `#000000` | `th.k` |
   | zwykły | `th.s` | `#000000` | `th.t` |
 
-  Układ oglądany i jednocześnie na ekranie jest wypełniony `th.s` i ma znaczek 現.
+  Układ oglądany i jednocześnie na ekranie jest wypełniony `th.s` i ma ramkę 1,5 pt `th.k`.
+  Dwuklik w układ podłączonego zestawu przywraca go.
 - Ostatni wiersz bloku: „+ 新規 ZAPISZ JAKO NOWY”, 19 pt, ramka przerywana 1 pt `th.s`,
   tekst `th.s`.
 - Bez nazwy: w miejscu nazwy pole 15 pt wysokości z ramką przerywaną 1 pt w kolorze tekstu,
@@ -465,8 +476,9 @@ oznaczenia zamiast japońskich (jak dotąd).
 - „Zapisz”: nadpisuje wybrany; w podglądzie niedostępny.
 - „Zapisz jako nowy…”: pyta o nazwę, tworzy układ z obecnego ekranu i od razu go wybiera.
 - „Zapisuj automatycznie”: zawsze do wybranego (nigdy do podglądanego).
-- Po zmianie monitorów („Przywracaj automatycznie”): ostatnio wybrany układ tego zestawu
-  (po aktualizacji: jedyny istniejący). Bez układu domyślnego.
+- Po zmianie monitorów („Przywracaj automatycznie”): układ DOMYŚLNY tego zestawu, który od
+  tej chwili jest wybrany (BIEŻĄCY). Do 0.4.5 był to ostatnio wybrany; przy przejściu na 0.4.6
+  domyślnym zostaje układ wybrany w tamtej chwili.
 - Otwieranie apek nie przywraca ich stanu (np. kart przeglądarki); przeglądarki dalej po bundle
   + tytule.
 
@@ -485,7 +497,8 @@ oznaczenia zamiast japońskich (jak dotąd).
 - Ostrzeżenie przy skrócie z samym ⌘ (⌘1–9 to karty w przeglądarkach, okna w IntelliJ).
 - Dzisiejsze globalne „Zapisz”, „Przywróć”, „Przywróć z brakującymi”: na wybrany układ.
 
-**Menu w pasku menu:** lista układów obecnego zestawu, ptaszek przy wybranym; klik = przywróć
+**Menu w pasku menu:** lista układów obecnego zestawu, ptaszek przy wybranym (BIEŻĄCY), dopisek
+„· domyślny” przy domyślnym; klik = przywróć
 (jak skrót).
 
 **Poza zakresem:** automatyczne przełączanie układów, karty przeglądarek

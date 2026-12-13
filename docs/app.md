@@ -71,6 +71,18 @@ oraz skróty układów; **Wygląd** = język (i Wygląd, Motyw po odblokowaniu n
 przy logowaniu, aktualizacje („Sprawdź teraz”), przewodnik, log, Ko-fi. Każdy wiersz ma opis pod
 spodem (`Form` `.grouped`). Neon ma dalej własne okienko w panelu (pasek boczny dla neon: następna wersja). Kafelek obecnego zestawu: klik zaznacza go pierścieniem, dwuklik przenosi na
 tę przestrzeń (podniesienie okna przez SkyLight + AX, `goTo`), ↗ na czerwonym kafelku otwiera zamkniętą apkę.
+Przestrzeń z zapisu stojąca na innym monitorze (od 2026-12-13, `layoutDiff`: `elsewhere` / `guest`):
+na monitorze z zapisu żółty kafelek „Na monitorze <nazwa>”, a tam, gdzie stoi teraz, niebieski
+„Z monitora <nazwa>”; w neonie to samo wielkimi literami. Wcześniej znikała z monitora, na którym stoi.
+Pasek boczny to płaska lista z własną strzałką zestawu, nie `DisclosureGroup` (2026-12-13): na
+macOS 27 jego `NSOutlineView` przy rozwinięciu zestawu nad zaznaczonym wierszem zostawiał stary
+widok tego wiersza w dawnym miejscu, na innych wierszach (dwa fioletowe, dwa BIEŻĄCY, nałożone
+teksty; było też przed BIEŻĄCY/DOMYŚLNY, z animacją i bez; `.id(expanded)` też nie pomagało).
+Sprawdzone na prawdziwym oknie (computer use), render offscreen tego nie pokazuje. Dwuklik łapie
+monitor myszy (`Model.sidebarDoubleClick`, działa, gdy pierwszy klik zaznaczył ten wiersz), prawy
+przycisk to `contextMenu` wiersza, zielona obwódka jest częścią treści wiersza.
+Render paska: `panel-shot … -shotNormal YES -shotSidebar 300 [-shotFolded YES] [-shotSteps "3,3.2,1"]`
+(kroki: „N” zwija/rozwija zestaw N, „N.M” zaznacza jego układ M; `-shotStepDelay` sekundy między nimi).
 „Przywróć z brakującymi” najpierw otwiera zamknięte apki z zapisu i zostaje na nich (bez powrotu). Apka startuje jak po zwykłym uruchomieniu: stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca. Podczas układania na
 każdym ekranie jest czerwony komunikat „Układam przestrzenie… nie ruszaj myszy”. Log:
 `~/Library/Logs/SpaceDock.log` (menu: „Pokaż log”), bez tytułów okien (tylko numery), więc można go dołączyć do zgłoszenia. Zapisy: `~/Library/Application Support/SpaceDock/layout-sets.json` (od 2026-11-25: lista układów i wybrany dla każdego zestawu; przy pierwszym starcie budowany z `layouts.json`, który zostaje nietknięty dla starszych wersji apki), folder `~/Library/Application Support/SpaceDock/` (do 2026-11-21 folder `spaces-layout` i log `spaces-layout.log`; apka przenosi je sama przy pierwszym starcie).
@@ -95,12 +107,14 @@ myszy i Karabinera; CLI `restore-bridge`, experiments.md P9).
 ### Kilka układów na zestaw (od 2026-11-26)
 
 Zestaw monitorów ma listę nazwanych układów (np. „Praca”, „Wieczór”); jeden z nich jest
-**wybrany** i to on jest „na ekranie”. Zapis, przywracanie, automat i porównanie z ekranem
-działają tylko na wybranym układzie. Ustalenia i design:
+**wybrany** (BIEŻĄCY) i to on jest „na ekranie”. Zapis, przywracanie i porównanie z ekranem
+działają tylko na wybranym układzie. Jeden układ zestawu jest **domyślny** (od 0.4.6, pole
+`defaultID`; pierwszy zapisany, zmiana „Ustaw jako domyślny”): automat po podłączeniu monitorów
+przywraca zawsze jego i robi go wybranym. Ustalenia i design:
 [design-handoff-layouts.md](design-handoff-layouts.md).
 - **Lista:** zwykły wygląd ma drzewko w pasku bocznym (zestaw rozwija się w swoje układy,
   „+ Zapisz jako nowy…” na końcu), Neon to samo drzewko w szynie pod wybranym zestawem; krawędzie
-  heksu zestawu = liczba układów (do 6). ⋯ przy układzie: Zmień nazwę…, Usuń układ… (zwykły: menu, Neon: przyciski pod wierszem; bez menu pod prawym przyciskiem).
+  heksu zestawu = liczba układów (do 6). ⋯ przy układzie: Zmień nazwę…, Ustaw jako domyślny, Usuń układ… (zwykły: menu, także pod prawym przyciskiem; Neon: przyciski pod wierszem). Dwuklik w układ podłączonego zestawu przywraca go; w zwykłym wyglądzie jedno kliknięcie w zestaw zwija go albo rozwija (cały wiersz to przycisk).
   Kolejność zmienia się przeciąganiem wiersza (kolejność = numer skrótu). Nazwa jest wymagana i inna niż pozostałe
   w zestawie; pole zapisuje się po wyjściu z niego, bez Entera.
 - **Podgląd:** klik w inny układ pokazuje go bez ruszania ekranu (pasek „Oglądasz zapisany

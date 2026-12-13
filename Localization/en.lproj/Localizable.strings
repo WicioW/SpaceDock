@@ -208,7 +208,16 @@
 "Esc · zamyka · zmiany działają od razu" = "Esc · closes · changes apply at once";
 "Z brakującymi" = "With missing";
 "Zmień nazwę" = "Rename";
-"Zmień nazwę albo usuń" = "Rename or delete";
+"Zmień nazwę, ustaw jako domyślny albo usuń" = "Rename, set as default, or delete";
+"BIEŻĄCY" = "CURRENT";
+"DOMYŚLNY" = "DEFAULT";
+"Domyślny" = "Default";
+" · domyślny" = " · default";
+"Ustaw jako domyślny" = "Set as Default";
+"Ostatnio przywrócony albo zapisany układ tego zestawu" = "This set's last restored or saved layout";
+"Ten układ wraca po podłączeniu tych monitorów" = "This layout comes back when these displays are connected";
+"Podłączony" = "Connected";
+"Bieżący" = "Current";
 "Nie wszystko się ułożyło" = "Not everything landed";
 "Różnice: %lld · szczegóły w oknie SpaceDock" = "Differences: %lld · details in the SpaceDock window";
 "Wesprzyj na Ko-fi…" = "Support on Ko-fi…";
@@ -325,3 +334,13 @@
 "%lld z %lld. %@. %@" = "%lld of %lld. %@. %@";
 "Zestaw › układ › monitor od lewej › przestrzeń" = "Set › layout › display from the left › Space";
 "Układam przestrzenie… „%@”" = "Arranging Spaces… “%@”";
+
+/* A saved Space standing on another monitor, and a Space standing here that another monitor saves */
+"Na monitorze %@" = "On display %@";
+"Z monitora %@" = "From display %@";
+"Na monitorze" = "On display";
+"Z monitora" = "From display";
+
+/* The sidebar's fold arrow of a display set (VoiceOver) */
+"Zwiń" = "Collapse";
+"Rozwiń" = "Expand";

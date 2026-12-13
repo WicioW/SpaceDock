@@ -226,6 +226,9 @@ struct PanelTile {
     var now = 0              // place on the bar now, for a moved Space
     var space: Int? = nil    // the Space on the bar now (connected set), to go to it
     var windows: [WindowTile] = []   // a desktop's ordinary windows, front to back
+    /// The other monitor's name: where a saved Space stands now (moved), or where a Space standing
+    /// here is saved (unsaved here, a guest). Nil: this monitor.
+    var other: String? = nil
 
     var isError: Bool { state == .missing || state == .noFullScreen }
     /// The normal look's window list under the tile: more windows than its map shows, or one
@@ -244,8 +247,8 @@ struct PanelTile {
     var word: String {
         switch state {
         case .ok: U("Zgodny")
-        case .moved: U("Przestawione") + " › \(now)"
-        case .unsaved: U("Nie zapisane")
+        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione") + " › \(now)"
+        case .unsaved: other.map { U("Z monitora") + " " + $0.uppercased() } ?? U("Nie zapisane")
         case .missing: entry.isDesktop ? U("Brak biurka") : U("Nie otwarte")
         case .noFullScreen: U("Nie na pełnym ekranie")
         }
@@ -253,8 +256,8 @@ struct PanelTile {
     var short: String {
         switch state {
         case .ok: ""
-        case .moved: U("Przestawione") + " › \(now)"
-        case .unsaved: U("Nowa") + (" " + J("未保存"))
+        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione") + " › \(now)"
+        case .unsaved: other.map { U("Z monitora") + " " + $0.uppercased() } ?? U("Nowa") + (" " + J("未保存"))
         case .missing: U("Brak") + (" " + J("未起動"))
         case .noFullScreen: U("Okno") + (" " + J("相違"))
         }
@@ -344,22 +347,24 @@ struct PanelData {
         monitors = model.displays(key).map { d in
             var n = 0
             var ts: [PanelTile] = (tiles[d] ?? []).enumerated().map { i, t in
+                var other: String? = nil
                 let state: SpaceState = switch t.mark {
                 case .none: .ok
                 case .unsaved: .unsaved
+                case .guest(let o): { other = model.name(o); return .unsaved }()   // not saved on this display
+                case .elsewhere(let o): { other = model.name(o); return .moved }()
                 case .missing: t.entry.isDesktop || NSRunningApplication.runningApplications(withBundleIdentifier: t.entry.bundleID).isEmpty
                     ? .missing : .noFullScreen
                 }
                 if state != .unsaved { n += 1 }
-                return PanelTile(index: i, num: state == .unsaved ? "+" : String(format: "%02d", n), entry: t.entry, state: state, space: t.space)
+                return PanelTile(index: i, num: state == .unsaved ? "+" : String(format: "%02d", n), entry: t.entry, state: state, space: t.space, other: other)
             }
             let saved = ts.indices.filter { ts[$0].state != .unsaved }   // tiles in the save: index here = place in the save
             var bottom: [PanelCell] = [], links: [(Int, Int)] = []
             if connected {
                 let live = model.liveSpaces[d] ?? []
                 let place = Dictionary(uniqueKeysWithValues: (pick[d] ?? [:]).map { ($0.value, $0.key) })   // Space ID → saved index
-                // ponytail: a Space here that the save keeps on another monitor shows as "+";
-                // give it its own mark if moving Spaces between monitors by hand becomes common.
+                // A Space here that the save keeps on another monitor is "+" on the bar; its tile says which monitor.
                 bottom = live.map { s in
                     place[s.id].map { PanelCell(label: String(format: "%02d", $0 + 1), state: .ok) } ?? PanelCell(label: "+", state: .unsaved)
                 }
@@ -2284,6 +2289,10 @@ struct PanelRail: View {
                                 Text(verbatim: String(format: "%02d", i + 1)).font(PanelFont.display(11)).frame(width: 22, alignment: .leading)
                                 Text(verbatim: model.title(key).uppercased()).font(PanelFont.ui(11, .semibold)).lineLimit(1)
                                 Spacer(minLength: 0)
+                                if connected, !selected, model.differs(key) {   // its rows are hidden: the warning here
+                                    Text(verbatim: "▲").font(PanelFont.mono(9)).foregroundStyle(hot ? .black : th.w)
+                                        .accessibilityLabel("Obecny układ jest inny niż zapis")
+                                }
                                 Text(verbatim: (connected ? (J("接続中") + " ") : "") + "\(model.spaceCount(key))").font(PanelFont.mono()).fixedSize()
                             }
                             .foregroundStyle(selected || hot ? .black : connected ? th.k : th.t)
@@ -3086,13 +3095,16 @@ struct PanelLayoutRow: View {
                         .contentShape(Rectangle())
                 } }
                 .buttonStyle(.plain)
-                .help("Zmień nazwę albo usuń")
-                .accessibilityLabel("Zmień nazwę albo usuń")
+                .help("Zmień nazwę, ustaw jako domyślny albo usuń")
+                .accessibilityLabel("Zmień nazwę, ustaw jako domyślny albo usuń")
             }
             if open {
                 HStack(spacing: 4) {
                     action(U("Zmień nazwę") + " " + J("改名"), color: th.s) {
                         model.rowMenu = nil; model.commitRenaming(); model.drafts[layout.id] = layout.name ?? ""; model.renaming = layout.id
+                    }
+                    if model.sets[key]?.defaultID != layout.id {
+                        action(U("Ustaw jako domyślny"), color: th.s) { model.rowMenu = nil; model.setDefault(key, layout.id) }
                     }
                     action(U("Usuń") + " " + J("削除"), color: th.e) { model.rowMenu = nil; model.deleteLayout(key, layout.id) }
                     Spacer(minLength: 0)
@@ -3130,11 +3142,20 @@ struct PanelLayoutRow: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: 0)
-                if onScreen {
-                    Text(verbatim: J("現")).font(panelChinese ? PanelFont.mono(6) : PanelFont.kanji(10))
-                        .frame(width: 14, height: 14)
-                        .overlay(Rectangle().strokeBorder(text, lineWidth: 1))
-                        .panelBlink(true)
+                // CURRENT is the row's own color (lime frame and text); the default has its word.
+                if onScreen, model.differs(key) {
+                    Text(verbatim: "▲").font(PanelFont.mono(9)).foregroundStyle(fill != .black ? .black : th.w)
+                        .padding(.horizontal, 2).frame(height: 14)
+                        .overlay(Rectangle().strokeBorder(fill != .black ? .black : th.w, lineWidth: 1))
+                        .help("Obecny układ jest inny niż zapis")
+                        .accessibilityLabel("Obecny układ jest inny niż zapis")
+                }
+                if model.sets[key]?.defaultID == layout.id {
+                    Text(verbatim: U("Domyślny")).font(PanelFont.mono(9, .medium)).lineLimit(1).fixedSize()
+                        .foregroundStyle(fill != .black ? .black : th.s)
+                        .padding(.horizontal, 3).frame(height: 14)
+                        .overlay(Rectangle().strokeBorder(fill != .black ? .black : th.s, lineWidth: 1))
+                        .help("Ten układ wraca po podłączeniu tych monitorów")
                 }
                 if key == model.current, let s = Hotkeys.layoutLabel(position) { Text(verbatim: s).font(PanelFont.mono(10, .medium)).fixedSize() }
             }
@@ -3142,10 +3163,14 @@ struct PanelLayoutRow: View {
             .padding(.horizontal, 6)
             .frame(height: 19)
             .background(PanelScanned(color: fill))
-            .overlay(Rectangle().strokeBorder(onScreen && !viewed ? th.k : th.s, lineWidth: 1))
+            .overlay(Rectangle().strokeBorder(onScreen ? th.k : th.s, lineWidth: onScreen && viewed ? 1.5 : 1))   // CURRENT: lime, also when viewed
             .contentShape(Rectangle())
         }
         .onTapGesture { if !editing { model.viewedID = layout.id } }
+        .simultaneousGesture(TapGesture(count: 2).onEnded {   // double click on the connected set: restore it
+            if !editing, key == model.current, model.trusted, !model.busy { model.restore(key, layout.id) }
+        })
+        .accessibilityValue(onScreen ? Text("Bieżący") : Text(verbatim: ""))
         .accessibilityElement(children: editing ? .contain : .combine)
         .accessibilityAddTraits(viewed ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { if !editing { model.viewedID = layout.id } }
@@ -3305,6 +3330,8 @@ private func shotKeys(_ model: Model) {
     if p.count > 2 { model.kbNote = p[2] }
 }
 
+private extension Double { func nonZeroOr(_ d: Double) -> Double { self == 0 ? d : self } }
+
 func panelShot(_ args: [String]) {
     guard let out = args.first else { print("panel-shot <png> [width height [set]]"); return }
     let number = { (i: Int) in args.count > i ? Double(args[i]) : nil }
@@ -3317,7 +3344,7 @@ func panelShot(_ args: [String]) {
     if UserDefaults.standard.bool(forKey: "shotRowMenu"), ls.indices.contains(n - 1) { model.rowMenu = ls[n - 1].id }   // its ⋯ open
     shotKeys(model)
     if let k = UserDefaults.standard.string(forKey: "shotOpenDesktop") { model.openDesktops = Set(k.split(separator: ",").map(String.init)) }   // "display#tile": its window list open
-    if UserDefaults.standard.string(forKey: "shotDemo") == nil { model.expanded = Set(model.profiles) }
+    if UserDefaults.standard.string(forKey: "shotDemo") == nil { model.expanded = UserDefaults.standard.bool(forKey: "shotFolded") ? [] : Set(model.profiles) }
     let size = NSSize(width: number(1) ?? 1100, height: number(2) ?? 700)
     let window = NSWindow(contentRect: NSRect(origin: UserDefaults.standard.bool(forKey: "shotOnScreen") ? CGPoint(x: 60, y: 60) : CGPoint(x: -20000, y: -20000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
     let normal = UserDefaults.standard.bool(forKey: "shotNormal")
@@ -3332,14 +3359,34 @@ func panelShot(_ args: [String]) {
         else if normal { ContentView().background(Color(nsColor: .windowBackgroundColor)) } else { PanelView() } }   // the window's background, which the bitmap leaves out
         .environmentObject(model).environment(\.colorScheme, normal && !dark ? .light : .dark))
     window.contentView = host
+    if UserDefaults.standard.bool(forKey: "shotKey") {   // a real, active window on screen: the list animates and highlights as when clicked
+        window.styleMask = [.titled, .resizable]; window.setFrameOrigin(CGPoint(x: 60, y: 60))
+        NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil)
+    }
     window.orderFrontRegardless()
     if normal {   // off screen the sidebar starts narrower than its minimum: widen it before its rows
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         func split(_ v: NSView) -> NSSplitView? { v as? NSSplitView ?? v.subviews.lazy.compactMap(split).first }
-        split(host)?.setPosition(260, ofDividerAt: 0)
+        split(host)?.setPosition(max(260, CGFloat(UserDefaults.standard.double(forKey: "shotSidebar"))), ofDividerAt: 0)   // `-shotSidebar 300`
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         model.selection = picked; model.expanded = opened
         shotKeys(model)   // the selection change above cleared them
+        // `-shotSteps "2,3.1,2"`: clicks in the sidebar one after another, "N" folds or opens set N,
+        // "N.M" picks its layout M (stale rows after folding showed only this way, 2026-12-13).
+        for step in (UserDefaults.standard.string(forKey: "shotSteps") ?? "").split(separator: ",") {
+            if step == "u" || step == "d" {   // ↑ / ↓ in the window
+                model.stepLayout(step == "d" ? 1 : -1)
+                RunLoop.main.run(until: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "shotStepDelay").nonZeroOr(0.4)))
+                continue
+            }
+            let p = step.split(separator: ".").compactMap { Int($0) }
+            guard let i = p.first, model.profiles.indices.contains(i - 1) else { continue }
+            let key = model.profiles[i - 1]
+            if p.count == 2, model.layouts(key).indices.contains(p[1] - 1) {
+                model.selection = key; model.viewedID = model.layouts(key)[p[1] - 1].id
+            } else { withAnimation { if model.expanded.contains(key) { model.expanded.remove(key) } else { model.expanded.insert(key) } } }
+            RunLoop.main.run(until: Date().addingTimeInterval(UserDefaults.standard.double(forKey: "shotStepDelay").nonZeroOr(0.4)))
+        }
     }
     RunLoop.main.run(until: Date().addingTimeInterval(2))   // past the opening reveal
     // `-panelShotLive YES`: the picture the window server composed (layer shadows, blending), which

@@ -208,7 +208,16 @@
 "Esc · zamyka · zmiany działają od razu" = "Esc · cierra · los cambios se aplican al instante";
 "Z brakującymi" = "Con faltantes";
 "Zmień nazwę" = "Renombrar";
-"Zmień nazwę albo usuń" = "Renombrar o eliminar";
+"Zmień nazwę, ustaw jako domyślny albo usuń" = "Renombrar, establecer como predeterminado o eliminar";
+"BIEŻĄCY" = "ACTUAL";
+"DOMYŚLNY" = "PREDETERMINADO";
+"Domyślny" = "Predeterminado";
+" · domyślny" = " · predeterminado";
+"Ustaw jako domyślny" = "Establecer como predeterminado";
+"Ostatnio przywrócony albo zapisany układ tego zestawu" = "Último diseño restaurado o guardado de este conjunto";
+"Ten układ wraca po podłączeniu tych monitorów" = "Este diseño vuelve al conectar estas pantallas";
+"Podłączony" = "Conectado";
+"Bieżący" = "Actual";
 "Nie wszystko się ułożyło" = "No todo quedó en su sitio";
 "Różnice: %lld · szczegóły w oknie SpaceDock" = "Diferencias: %lld · detalles en la ventana de SpaceDock";
 "Wesprzyj na Ko-fi…" = "Apoyar en Ko-fi…";
@@ -325,3 +334,13 @@
 "%lld z %lld. %@. %@" = "%lld de %lld. %@. %@";
 "Zestaw › układ › monitor od lewej › przestrzeń" = "Conjunto › diseño › pantalla desde la izquierda › espacio";
 "Układam przestrzenie… „%@”" = "Colocando los espacios… «%@»";
+
+/* A saved Space standing on another monitor, and a Space standing here that another monitor saves */
+"Na monitorze %@" = "En el monitor %@";
+"Z monitora %@" = "Del monitor %@";
+"Na monitorze" = "En el monitor";
+"Z monitora" = "Del monitor";
+
+/* The sidebar's fold arrow of a display set (VoiceOver) */
+"Zwiń" = "Contraer";
+"Rozwiń" = "Expandir";

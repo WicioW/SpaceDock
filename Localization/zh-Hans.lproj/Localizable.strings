@@ -208,7 +208,16 @@
 "Esc · zamyka · zmiany działają od razu" = "Esc · 关闭 · 更改立即生效";
 "Z brakującymi" = "含缺失";
 "Zmień nazwę" = "重命名";
-"Zmień nazwę albo usuń" = "重命名或删除";
+"Zmień nazwę, ustaw jako domyślny albo usuń" = "重命名、设为默认或删除";
+"BIEŻĄCY" = "当前";
+"DOMYŚLNY" = "默认";
+"Domyślny" = "默认";
+" · domyślny" = " · 默认";
+"Ustaw jako domyślny" = "设为默认";
+"Ostatnio przywrócony albo zapisany układ tego zestawu" = "此组合上次恢复或保存的布局";
+"Ten układ wraca po podłączeniu tych monitorów" = "连接这些显示器时恢复此布局";
+"Podłączony" = "已连接";
+"Bieżący" = "当前";
 "Nie wszystko się ułożyło" = "部分空间未能归位";
 "Różnice: %lld · szczegóły w oknie SpaceDock" = "差异：%lld · 详情见 SpaceDock 窗口";
 "Wesprzyj na Ko-fi…" = "在 Ko-fi 上支持…";
@@ -325,3 +334,13 @@
 "%lld z %lld. %@. %@" = "第 %lld 步，共 %lld 步。%@。%@";
 "Zestaw › układ › monitor od lewej › przestrzeń" = "显示器组合 › 布局 › 从左数的显示器 › 空间";
 "Układam przestrzenie… „%@”" = "正在排列空间…“%@”";
+
+/* A saved Space standing on another monitor, and a Space standing here that another monitor saves */
+"Na monitorze %@" = "在显示器 %@";
+"Z monitora %@" = "来自显示器 %@";
+"Na monitorze" = "在显示器";
+"Z monitora" = "来自显示器";
+
+/* The sidebar's fold arrow of a display set (VoiceOver) */
+"Zwiń" = "折叠";
+"Rozwiń" = "展开";

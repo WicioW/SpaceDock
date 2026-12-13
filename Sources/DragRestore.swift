@@ -95,7 +95,8 @@ func matchSpaces(current: [String: [LiveSpace]], saved: [String: [Entry]])
     return (pick, pool)
 }
 
-enum TileMark { case none, unsaved, missing }
+/// `elsewhere`: saved here, stands on display (UUID) now; `guest`: stands here, saved on display.
+enum TileMark: Equatable { case none, unsaved, missing, elsewhere(String), guest(String) }
 
 struct Tile {
     let entry: Entry
@@ -106,21 +107,28 @@ struct Tile {
 /// What the window shows for a connected set: per display the saved places in saved order
 /// (`missing` when no Space on the bar matched), and each Space not in the save (`unsaved`)
 /// where it is now: right after the saved place whose Space stands before it on the bar, or
-/// first. `describe` names a live Space.
+/// first. A saved Space matched on another display is `elsewhere` at its saved place and a
+/// `guest` where it stands (shown on both displays, like a guest window). `describe` names a live Space.
 func layoutDiff(saved: Layout, live: [String: [LiveSpace]], describe: (LiveSpace) -> Entry) -> [String: [Tile]] {
     let (pick, rest) = matchSpaces(current: live, saved: saved)
     let unsaved = Set(rest.map(\.space.id))
+    var standsOn: [Int: String] = [:], savedOn: [Int: String] = [:]   // Space ID → display
+    for (d, ss) in live { for s in ss { standsOn[s.id] = d } }
+    for (d, p) in pick { for id in p.values { savedOn[id] = d } }
     var out: [String: [Tile]] = [:]
     for d in Set(saved.keys).union(live.keys) {
         let place = Dictionary(uniqueKeysWithValues: (pick[d] ?? [:]).map { ($0.value, $0.key) })   // Space ID → saved index
-        var after: [Int: [LiveSpace]] = [:]   // saved index (-1 = first) → unsaved Spaces behind it, in bar order
+        var after: [Int: [Tile]] = [:]   // saved index (-1 = first) → Spaces not saved here behind it, in bar order
         var anchor = -1
         for s in live[d] ?? [] {
-            if let i = place[s.id] { anchor = i } else if unsaved.contains(s.id) { after[anchor, default: []].append(s) }
+            if let i = place[s.id] { anchor = i; continue }
+            let mark: TileMark? = unsaved.contains(s.id) ? .unsaved : savedOn[s.id].map { .guest($0) }
+            if let mark { after[anchor, default: []].append(Tile(entry: describe(s), mark: mark, space: s.id)) }
         }
-        func extra(_ i: Int) -> [Tile] { (after[i] ?? []).map { Tile(entry: describe($0), mark: .unsaved, space: $0.id) } }
-        out[d] = extra(-1) + (saved[d] ?? []).indices.flatMap { i in
-            [Tile(entry: saved[d]![i], mark: pick[d]?[i] == nil ? .missing : .none, space: pick[d]?[i])] + extra(i)
+        out[d] = (after[-1] ?? []) + (saved[d] ?? []).indices.flatMap { i in
+            let id = pick[d]?[i]
+            let mark: TileMark = id == nil ? .missing : standsOn[id!].map { $0 == d ? .none : .elsewhere($0) } ?? .none
+            return [Tile(entry: saved[d]![i], mark: mark, space: id)] + (after[i] ?? [])
         }
     }
     return out

@@ -1,3 +1,5 @@
+<p align="center"><b>English</b> · <a href="README.pl.md">Polski</a> · <a href="README.es.md">Español</a> · <a href="README.zh-Hans.md">简体中文</a></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/icon/AppIcon-dark-1024.png">

@@ -4,8 +4,9 @@ Otwarte sprawy. Plan wydania jest w [docs/distribution.md](docs/distribution.md)
 
 ## Tłumaczenia README (2026-11-27)
 
-README po polsku, hiszpańsku i chińsku (`README.pl.md` itd., linki między nimi na górze).
-Do ustalenia: kto utrzyma es i zh, czy tłumaczyć całość czy tylko górę + instalację.
+- ✅ (2026-12-13) Całe README po polsku, hiszpańsku i chińsku: `README.pl.md`, `README.es.md`,
+  `README.zh-Hans.md`, linki między językami na górze każdego. Utrzymujemy je sami: zasada w
+  docs/app.md (sekcja o językach). Zrzuty i animacja zostają angielskie.
 
 ## Automatyczne przełączanie układów (2026-11-27) — pomysł
 

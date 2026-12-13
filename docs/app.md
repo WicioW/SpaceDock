@@ -198,6 +198,11 @@ Języki: polski (tekst w kodzie jest kluczem), angielski, hiszpański, chiński 
 Apka idzie za językiem systemu; inny tylko dla niej: Ustawienia → Ogólne → Język i region → Aplikacje.
 Nowy napis w UI = nowy klucz we wszystkich trzech `Localizable.strings`. Log zostaje po polsku. Ogon logu
 w neon w innym języku pokazuje przetłumaczone odpowiedniki znanych wierszy (reszta pominięta).
+README też jest w czterech językach (`README.md`, `README.pl.md`, `README.es.md`,
+`README.zh-Hans.md`, linki na górze) i utrzymujemy je sami: zmiana w jednym = ta sama zmiana w
+pozostałych trzech, w tym samym commicie. Nazwy przycisków i ustawień jak w `Localizable.strings`
+danego języka, nazwy z Ustawień systemowych jak w macOS w tym języku. Zrzuty i animacja wspólne
+(angielskie).
 
 ### Lokalny certyfikat (raz)
 Uprawnienie Dostępność jest przypięte do podpisu apki. Przy podpisie ad-hoc każda przebudowa je

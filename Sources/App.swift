@@ -952,7 +952,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)   // LSUIElement: starts with no Dock icon or app menu
         resetStaleAccessibility()
-        menuCheckboxes()
         _ = Updates.controller   // starts the daily update check (and one at launch, UpdateNotice)
         // `-bannerTest warn|info|open`: the restore banner at once and for good (until the app
         // quits), to look at it and its animation; the look follows the panel setting.
@@ -977,25 +976,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.arguments = ["reset", "Accessibility", id]
         do { try p.run(); p.waitUntilExit(); log("Dostępność: stary wpis usunięty (tccutil, kod \(p.terminationStatus))") }
         catch { log("Dostępność: tccutil nie ruszył: \(error)") }
-    }
-
-    /// The menu bar menu's "Automatycznie" switches: a box in the tick column, empty when off. A
-    /// menu's tick shows only when on, so an option that is off did not look like one, and SwiftUI
-    /// has no way to set the column's images: they are set on the menu items SwiftUI built.
-    private func menuCheckboxes() {
-        let on = NSImage(systemSymbolName: "checkmark.square.fill", accessibilityDescription: nil)
-        let off = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
-        let mark = { (n: Notification) in
-            let titles = [String(localized: "Przywracaj"), String(localized: "Zapisuj")]
-            // In EN/ES/ZH the "Przywróć" action has the same title as the switch; the action has an icon.
-            for item in (n.object as? NSMenu)?.items ?? [] where titles.contains(item.title) {
-                item.onStateImage = item.image == nil ? on : nil
-                item.offStateImage = item.image == nil ? off : nil
-            }
-        }
-        for name in [NSMenu.didAddItemNotification, NSMenu.didBeginTrackingNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: mark)
-        }
     }
 }
 
@@ -1035,16 +1015,15 @@ struct MenuContent: View {
     @AppStorage(UpdateNotice.key) private var found = ""
 
     var body: some View {
-        // Updates first: a waiting one with a green dot (the blue icon's explanation), else the check.
+        // A waiting update first, with a green dot (the blue icon's explanation); the plain check
+        // sits at the bottom, by the version.
         if let v = Updates.newer(found) {
             Button { Updates.check() } label: {
                 Image(nsImage: Self.greenDot)
                 Text("Zainstaluj wersję \(v)…")
             }
-        } else {
-            CheckForUpdatesButton()
+            Divider()
         }
-        Divider()
         // Next, so the orange menu bar icon is explained where the menu opens: an orange triangle
         // with what is missing, then the item that asks for it, named like the System Settings pane.
         if !model.trusted {
@@ -1054,17 +1033,16 @@ struct MenuContent: View {
             }
             .disabled(true)
             Button { model.requestAccess() } label: {
+                Image(systemName: "lock.open")
                 ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
                     ? Text("Włącz Sterowanie urządzeniami i dostęp do danych…") : Text("Włącz Dostępność…")
             }
             Divider()
         }
-        Text("Teraz: \(model.title(model.current))")
-        if model.differs(model.current) {
-            Label(model.status(model.current), systemImage: "exclamationmark.triangle")
-        } else {
-            Text(model.status(model.current))
-        }
+        // Every row has an icon, so all text starts in one column (a row without one starts further left).
+        Label("Teraz: \(model.title(model.current))", systemImage: "display")
+        Label(model.status(model.current), systemImage: model.differs(model.current) ? "exclamationmark.triangle"
+              : model.saved[model.current] == nil ? "circle.dashed" : "checkmark.circle")
         Divider()
         let layouts = model.layouts(model.current)
         if !layouts.isEmpty {
@@ -1073,11 +1051,14 @@ struct MenuContent: View {
                     // A tick on the layout on screen; a click restores it (and selects it).
                     Toggle(isOn: Binding(get: { model.sets[model.current]?.selected == l.id },
                                          set: { _ in model.restorePosition(i + 1) })) {
-                        // ✓ = CURRENT; the default gets a note after its name.
-                        Text(verbatim: "\(i + 1). \(model.name(of: l))")
-                            + (model.sets[model.current]?.defaultID == l.id ? Text(" · domyślny") : Text(verbatim: ""))
-                            + Text(verbatim: Hotkeys.layoutLabel(i + 1).map { "    " + $0 } ?? "")
+                        // ✓ = CURRENT; the number as the icon, the default gets a note after its name,
+                        // the shortcut goes to the menu's own column on the right.
+                        Label {
+                            Text(verbatim: model.name(of: l))
+                                + (model.sets[model.current]?.defaultID == l.id ? Text(" · domyślny") : Text(verbatim: ""))
+                        } icon: { Image(systemName: i < 50 ? "\(i + 1).circle" : "circle") }
                     }
+                    .keyboardShortcut(Hotkeys.layoutShortcut(i + 1))
                     .disabled(model.busy || !model.trusted)
                 }
             }
@@ -1086,13 +1067,16 @@ struct MenuContent: View {
         // A Section brings its own separators (the menu had one after "Układy" with no Divider).
         if layouts.isEmpty { Divider() }
         Button { model.restoreNow() } label: { Label("Przywróć", systemImage: "arrow.counterclockwise") }
+            .keyboardShortcut(Hotkeys.shortcut(.restore))
             .disabled(model.saved[model.current] == nil || model.busy || !model.trusted)
         Button { model.restoreNow(openApps: true) } label: { Label("Przywróć z brakującymi", systemImage: "arrow.up.forward.app") }
+            .keyboardShortcut(Hotkeys.shortcut(.restoreOpen))
             .disabled(model.saved[model.current] == nil || model.busy || !model.trusted)
             .help("Najpierw otwiera zamknięte apki z zapisu, potem ustawia przestrzenie. Apki startują jak zwykle: ich stanu sprzed zamknięcia (np. kart przeglądarki) SpaceDock nie przywraca")
         Divider()
         if let l = model.sets[model.current]?.current {
             Button { model.save() } label: { Label("Zapisz „\(model.name(of: l))”", systemImage: "square.and.arrow.down") }
+                .keyboardShortcut(Hotkeys.shortcut(.save))
         }
         Button {
             openWindow(id: "main")
@@ -1100,9 +1084,12 @@ struct MenuContent: View {
             model.askNew()
         } label: { Label("Zapisz jako nowy…", systemImage: "plus.square.on.square") }
         Section("Automatycznie") {
-            // Toggles: their box (empty or ticked) goes in the tick column, see `menuCheckboxes`.
-            Toggle("Przywracaj", isOn: $autoRestore)
-            Toggle("Zapisuj", isOn: $autoSave)
+            // A box in the icon column, empty or ticked: a menu's own tick shows only when on, so an
+            // option that is off did not look like one.
+            Button { autoRestore.toggle() } label: { Label("Przywracaj", systemImage: autoRestore ? "checkmark.square" : "square") }
+                .accessibilityValue(autoRestore ? Text("włączone") : Text("wyłączone"))
+            Button { autoSave.toggle() } label: { Label("Zapisuj", systemImage: autoSave ? "checkmark.square" : "square") }
+                .accessibilityValue(autoSave ? Text("włączone") : Text("wyłączone"))
         }
         Button {
             openWindow(id: "main")
@@ -1115,12 +1102,15 @@ struct MenuContent: View {
         Divider()
         Button { NSWorkspace.shared.open(logFile) } label: { Label("Pokaż log", systemImage: "doc.text") }
         Divider()
+        if Updates.newer(found) == nil { CheckForUpdatesButton() }
+        Label("SpaceDock " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""),
+              systemImage: "info.circle")   // greyed, like the status lines
+        Divider()
         Button { NSWorkspace.shared.open(supportURL) } label: {
             Image(nsImage: Self.kofiCup)
             Text("Wesprzyj na Ko-fi…")
         }
-        Text(verbatim: "SpaceDock " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))   // greyed, like the status lines
-        Button("Zakończ") { NSApp.terminate(nil) }
+        Button { NSApp.terminate(nil) } label: { Label("Zakończ", systemImage: "power") }
     }
 
     /// Ko-fi's coral cup. Not a template image, so the menu keeps its color instead of drawing it

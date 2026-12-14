@@ -378,3 +378,5 @@
 "„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "“恢复”会先借用另一台显示器上空闲的空桌面，没有时才新建。";
 "Zminimalizowane okna" = "最小化的窗口";
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "在桌面示意图中，它们位于底部的程序坞条中，不再遮住打开的窗口。未保存的桌面也会显示其窗口。";
+"włączone" = "已开启";
+"wyłączone" = "已关闭";

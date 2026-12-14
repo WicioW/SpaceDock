@@ -311,7 +311,11 @@ Sprawdzone lokalnie 2026-11-22: 0.1.0 → 0.1.1 z `localhost`.
 
 Znaleziona wersja zostaje w `updateAvailable` (UserDefaults, `UpdateNotice` w `Sources/Updates.swift`).
 Dopóki jest nowsza od uruchomionej, ikona na pasku menu jest niebieska, a w menu zamiast
-„Sprawdź aktualizacje…” stoi „Zainstaluj wersję X…”. Kasuje ją sprawdzenie bez wyniku i „Pomiń
+„Sprawdź aktualizacje…” (na dole, nad numerem wersji) stoi „Zainstaluj wersję X…” na samej górze,
+żeby tłumaczyła niebieską ikonę. Menu w pasku: każdy wiersz ma ikonę, więc tekst zaczyna się w
+jednej kolumnie; numer układu jest ikoną (①), jego skrót w prawej kolumnie menu (`keyboardShortcut`), tak samo skróty Zapisz, Przywróć i Przywróć z
+brakującymi z Ustawień (`Hotkeys.shortcut`; klawisze F bez podpisu w menu, skrót i tak działa),
+„Przywracaj” i „Zapisuj” to przyciski z kwadracikiem w kolumnie ikon (pusty albo z ✓). Kasuje ją sprawdzenie bez wyniku i „Pomiń
 tę wersję”; po instalacji przestaje być nowsza. Podgląd bez aktualizacji:
 `open ~/Applications/SpaceDock.app --args -updateAvailable 9.9`.
 

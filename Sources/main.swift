@@ -1061,6 +1061,11 @@ func selftest() {
     precondition(due("0.5.0") && due(nil))   // nil: updated from a version that did not keep it
     precondition(!due("0.6.0") && !due("0.5.0", entry: false) && !due(nil, known: false))
     precondition(WhatsNew.entries.values.allSatisfy { (2...4).contains($0.count) })   // 2–4 items a bubble
+    // Menu items show save's and restore's shortcuts: key from the stored label, modifiers from Carbon's
+    let menuKey = Hotkeys.shortcut(stored: "2 4864 ⌃⇧⌘D")!
+    precondition(menuKey.key.character == "d" && menuKey.modifiers == [.control, .shift, .command])
+    precondition(Hotkeys.shortcut(stored: "49 4352 ⌃⌘Space")?.key == .space)
+    precondition(Hotkeys.shortcut(stored: "122 256 ⌘F1") == nil && Hotkeys.shortcut(stored: "") == nil)
     print("selftest OK")
 }
 

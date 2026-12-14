@@ -88,6 +88,34 @@ final class Hotkeys: ObservableObject {
         return m.label + "\(position)"
     }
 
+    /// The same shortcut for a menu item, so the menu shows it in its right-hand column.
+    static func layoutShortcut(_ position: Int) -> KeyboardShortcut? {
+        guard (1...9).contains(position), let m = layoutModifiers()?.mods else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(position)")), modifiers: modifiers(m))
+    }
+
+    /// Save's or restore's shortcut for its menu item; nil when none is set or its key has no
+    /// menu equivalent (F-keys: the menu then shows none, the shortcut still works).
+    static func shortcut(_ a: Action) -> KeyboardShortcut? { shortcut(stored: UserDefaults.standard.string(forKey: key(a)) ?? "") }
+
+    static func shortcut(stored: String) -> KeyboardShortcut? {
+        guard let s = parse(stored) else { return nil }
+        let name = String(s.label.drop { "⌃⌥⇧⌘".contains($0) })
+        let named: [String: KeyEquivalent] = ["Space": .space, "↩": .return, "⇥": .tab,
+                                              "←": .leftArrow, "→": .rightArrow, "↓": .downArrow, "↑": .upArrow]
+        guard let k = named[name] ?? (name.count == 1 ? KeyEquivalent(Character(name.lowercased())) : nil) else { return nil }
+        return KeyboardShortcut(k, modifiers: modifiers(s.mods))
+    }
+
+    private static func modifiers(_ m: UInt32) -> SwiftUI.EventModifiers {
+        var e: SwiftUI.EventModifiers = []
+        if m & UInt32(cmdKey) != 0 { e.insert(.command) }
+        if m & UInt32(controlKey) != 0 { e.insert(.control) }
+        if m & UInt32(optionKey) != 0 { e.insert(.option) }
+        if m & UInt32(shiftKey) != 0 { e.insert(.shift) }
+        return e
+    }
+
     /// ⌘ without ⌃ or ⌥: takes ⌘1–9 (tabs in browsers, tool windows in IntelliJ) from every app.
     static func layoutsCommandOnly() -> Bool {
         guard let m = layoutModifiers()?.mods else { return false }

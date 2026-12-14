@@ -378,3 +378,5 @@
 "„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "Restore first borrows a spare empty desktop from the other monitor and adds a new one only when there is none.";
 "Zminimalizowane okna" = "Minimized windows";
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "On the desktop map they sit in a Dock strip at the bottom and no longer cover open windows. A desktop outside the save shows its windows too.";
+"włączone" = "on";
+"wyłączone" = "off";

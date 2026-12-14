@@ -378,3 +378,5 @@
 "„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "«Restaurar» primero toma un escritorio vacío libre del otro monitor y solo añade uno nuevo si no hay ninguno.";
 "Zminimalizowane okna" = "Ventanas minimizadas";
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "En el mapa del escritorio están en una franja del Dock abajo y ya no tapan las ventanas abiertas. Un escritorio que no está guardado también muestra sus ventanas.";
+"włączone" = "activado";
+"wyłączone" = "desactivado";

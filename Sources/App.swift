@@ -935,7 +935,7 @@ struct SpacesApp: App {
         .commands {
             CommandGroup(after: .appInfo) { CheckForUpdatesButton() }
             CommandGroup(replacing: .appSettings) { SettingsCommand().environmentObject(model) }
-            CommandGroup(replacing: .help) { GuideCommand().environmentObject(model) }
+            CommandGroup(replacing: .help) { GuideCommand().environmentObject(model); WhatsNewCommand().environmentObject(model) }
         }
         Settings {   // app menu → Settings… (⌘,), also from the menu bar icon
             SettingsPanel().environmentObject(model)
@@ -1111,6 +1111,7 @@ struct MenuContent: View {
         Button { showSettings(model, openWindow: openWindow, openSettings: openSettings) } label: { Label("Ustawienia…", systemImage: "gearshape") }
             .keyboardShortcut(",")
         GuideCommand()
+        WhatsNewCommand()
         Divider()
         Button { NSWorkspace.shared.open(logFile) } label: { Label("Pokaż log", systemImage: "doc.text") }
         Divider()
@@ -1183,6 +1184,7 @@ struct RootView: View {
             NSApp.activate(ignoringOtherApps: true)
             Guide.shared.openMain = { openWindow(id: "main") }
             Guide.shared.openSettings = { openSettings() }
+            WhatsNew.atLaunch(model)   // first: it reads the flag showOnce sets
             Guide.shared.showOnce(model)
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
@@ -1615,6 +1617,14 @@ struct SettingsPanel: View {
             } label: {
                 Text("Przewodnik")
                 Text("Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku.")
+            }
+            if WhatsNew.current != nil {
+                LabeledContent {
+                    Button("Pokaż nowości") { WhatsNew.show(model) }
+                } label: {
+                    Text("Nowości")
+                    Text("Co się zmieniło w tej wersji.")
+                }
             }
             LabeledContent {
                 Button("Pokaż log") { NSWorkspace.shared.open(logFile) }
@@ -2075,6 +2085,7 @@ struct WindowMap: View {
                     .frame(width: g.size.width, height: dock)
                     .background(Rectangle().fill(.secondary.opacity(0.15)))
                     .overlay(alignment: .top) { Rectangle().fill(.secondary.opacity(0.5)).frame(height: 1) }
+                    .guideAnchor(.minimized)
                     .offset(y: h)
                 }
             }
@@ -2163,6 +2174,7 @@ struct MonitorView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+            .guideAnchor(.monitors)
             .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3), lineWidth: 1))
             .overlay {   // framed by ← / →; 4 pt out, so its corner follows the frame's

@@ -229,6 +229,22 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   - Test: `--args -guideStep N` pokazuje krok N. `--args -guideShot <folder>` przechodzi wszystkie
     kroki, zapisuje `step-N.png` (okno z dymkiem, własne okna apki, bez uprawnienia do nagrywania
     ekranu) i zamyka apkę. Z `-AppleLanguages "(es)"` w innym języku.
+- **Co nowego** (od 2026-12-15, `Sources/WhatsNew.swift`, wzór z notatki „Jak tworzyć aplikację na Maca”):
+  - systemowy dymek `NSPopover` przy ikonie w pasku (gdy jej nie widać: przy tytule okna), jeden dla
+    obu wyglądów: „Nowe w SpaceDock X”, „Zaktualizowano z Y”, 2–4 nowości, „Pokaż” i „OK” (Return);
+  - raz, przy pierwszym uruchomieniu wersji, która ma wpis w `WhatsNew.entries` (`lastVersion` w
+    UserDefaults). Bez `lastVersion` (aktualizacja sprzed 0.6.0) pokazuje się, gdy jest `guideShown`
+    albo zapisy; nowa instalacja dostaje przewodnik, nie „Co nowego”. Wersja bez wpisu (np. lokalna
+    0.1) nic nie pokazuje;
+  - „Pokaż”: dymki przewodnika tylko przy nowych miejscach (`GuideAnchor.monitors`, `.minimized`;
+    brak miejsca = krok pominięty), na ich czas wygląd zwykły, jak w przewodniku;
+  - ponownie: menu w pasku i menu Pomoc („Co nowego w X…”), Ustawienia → O aplikacji i konsola neon
+    („Pokaż nowości”), tylko gdy bieżąca wersja ma wpis;
+  - render: `SPACEDOCK_OUT=<folder> SPACEDOCK_VERSION=0.6.0 tools/make-app.sh`, potem
+    `<folder>/SpaceDock.app/Contents/MacOS/spaces-layout whatsnew-shot <plik.png> [-whatsNewFrom 0.5.0]
+    [-shotDark YES] [-AppleLanguages "(es)"]` (nic nie zapisuje w UserDefaults). Nie uruchamiaj takiej
+    kopii jako apki: ma ten sam bundle id, więc zapisałaby `lastVersion` i prawdziwa aktualizacja by
+    już dymka nie pokazała.
 - **Po przeglądzie designu (2026-12-10):**
   - okno główne zostaje z własnym wierszem tytułu (systemowy pasek z przyciskami na pasku narzędzi
     był wypróbowany i wycofany); Zapisz / Przywróć / Przywróć z brakującymi schodzą pod tytuł układu,

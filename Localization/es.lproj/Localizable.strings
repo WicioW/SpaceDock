@@ -361,3 +361,20 @@
 /* Minimized windows on desktop tiles */
 "Zminimalizowane" = "Minimizada";
 "zminimalizowane: %lld" = "minimizadas: %lld";
+
+/* What's New (WhatsNew.swift) */
+"Nowe w SpaceDock %@" = "Novedades de SpaceDock %@";
+"Zaktualizowano z %@" = "Actualizado desde %@";
+"OK" = "Entendido";
+"Co nowego w %@…" = "Novedades de la versión %@…";
+"Nowości" = "Novedades";
+"Pokaż nowości" = "Mostrar novedades";
+"Co się zmieniło w tej wersji." = "Qué ha cambiado en esta versión.";
+"Przeciągaj kafelki" = "Arrastra las miniaturas";
+"Jak w Mission Control, w układzie na ekranie: kafelki się rozsuwają, a przestrzeń przestawia się od razu, także na inny monitor. Kafelki stoją w kolejności z ekranu, a żółte „Przestawione z N” ma tylko przesunięty." = "Como en Mission Control, en el diseño de la pantalla: las miniaturas dejan sitio y el espacio se mueve al instante, también a otro monitor. Las miniaturas siguen el orden de la pantalla y solo la movida lleva el «Movida desde N» amarillo.";
+"Zamknij puste biurko" = "Cierra escritorios vacíos";
+"Puste biurko ma ✕ na kafelku i zamyka się jednym kliknięciem." = "Un escritorio vacío tiene ✕ en su miniatura y se cierra con un clic.";
+"Mniej nowych biurek" = "Menos escritorios nuevos";
+"„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "«Restaurar» primero toma un escritorio vacío libre del otro monitor y solo añade uno nuevo si no hay ninguno.";
+"Zminimalizowane okna" = "Ventanas minimizadas";
+"Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "En el mapa del escritorio están en una franja del Dock abajo y ya no tapan las ventanas abiertas. Un escritorio que no está guardado también muestra sus ventanas.";

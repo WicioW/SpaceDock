@@ -19,6 +19,9 @@ Nowa wersja trafia do użytkowników dwiema drogami, i jedno polecenie robi obie
 2. Wersja: ostatnia to `git describe --tags --abbrev=0`. Nowa zawsze wyższa, nigdy użyta drugi
    raz (Sparkle porównuje numery). Nowe funkcje: druga liczba (0.1.2 → 0.2.0), same poprawki:
    trzecia (0.2.0 → 0.2.1).
+   Wersja z nowościami, które użytkownik zauważy, potrzebuje wpisu pod dokładnie tym numerem w
+   `WhatsNew.entries` (`Sources/WhatsNew.swift`, 2–4 pozycje, teksty we wszystkich
+   `Localizable.strings`), inaczej dymek „Co nowego” się nie pokaże.
 3. Wydanie (publiczne, uruchamia właściciel):
    ```bash
    tools/release.sh 0.2.0 --publish

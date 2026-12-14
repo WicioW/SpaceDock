@@ -3136,6 +3136,12 @@ struct PanelSettingsWindow: View {
             model.panelSettingsOpen = false
             Guide.shared.start(model)
         }), note: String(localized: "Okno, zestawy, zapis, przywracanie i ustawienia, krok po kroku.")))
+        if WhatsNew.current != nil {
+            lines.append(Line(label: U("Nowości"), kind: .button(String(localized: "Pokaż nowości"), {
+                model.panelSettingsOpen = false
+                WhatsNew.show(model)
+            }), note: String(localized: "Co się zmieniło w tej wersji.")))
+        }
         lines.append(Line(label: U("Log"), kind: .button(String(localized: "Pokaż log"), { NSWorkspace.shared.open(logFile) }),
                           note: String(localized: "Bez tytułów okien, można go dołączyć do zgłoszenia.")))
         return [

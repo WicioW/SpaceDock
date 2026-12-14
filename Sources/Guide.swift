@@ -10,6 +10,7 @@ import SwiftUI
 /// the bubble hangs on the view itself and follows the window when it moves or resizes.
 enum GuideAnchor: String {
     case title, permission, sets, saveAsNew, save, restore, autoMode, otherApps, shortcuts, kofi
+    case monitors, minimized   // "Show Me" in What's New (WhatsNew.swift)
 }
 
 extension View {
@@ -80,6 +81,8 @@ final class Guide {
     private weak var model: Model?
     private var popover: NSPopover?
     private var index = 0
+    private var run: [Step] = []    // `steps`, or the new places from What's New
+    private var news = false        // a What's New run: no question first, no Ko-fi last
     private var shown: [Int] = []   // the steps of this run: the permission step only without the permission
     private var panelWasOn = false
     private var watch: Set<AnyCancellable> = []
@@ -99,9 +102,11 @@ final class Guide {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start(model) }
     }
 
-    func start(_ model: Model, at first: Int = 0) {
+    func start(_ model: Model, at first: Int = 0, steps: [Step]? = nil) {
         self.model = model
-        shown = steps.indices.filter { steps[$0].anchor != .permission || !model.trusted || first == $0 }
+        run = steps ?? self.steps
+        news = steps != nil
+        shown = run.indices.filter { run[$0].anchor != .permission || !model.trusted || first == $0 }
         index = shown.firstIndex { $0 >= first } ?? 0
         // The guide points at the normal look; the neon one comes back at the end.
         panelWasOn = UserDefaults.standard.bool(forKey: PanelKey.on) || panelWasOn
@@ -124,7 +129,7 @@ final class Guide {
         present()
     }
 
-    private var step: Step { steps[shown[index]] }
+    private var step: Step { run[shown[index]] }
 
     private func present() {
         popover?.close()
@@ -132,7 +137,7 @@ final class Guide {
         let s = step
         log("Przewodnik: krok \(index + 1) z \(shown.count) (\(s.anchor.rawValue))")
         let view = GuideStepView(
-            number: index + 1, count: shown.count, step: s,
+            number: index + 1, count: shown.count, step: s, news: news,
             back: index > 0 ? { [weak self] in self?.go(-1) } : nil,
             next: { [weak self] in self?.go(1) },
             skip: { [weak self] in self?.finish(skipped: true) }
@@ -149,7 +154,7 @@ final class Guide {
             openSettings?()
         } else {
             openMain?()
-            if s.anchor == .saveAsNew || s.anchor == .save || s.anchor == .restore {
+            if [.saveAsNew, .save, .restore, .monitors, .minimized].contains(s.anchor) {
                 model.selection = model.current   // the buttons are on the connected set's page
                 model.viewedID = nil
                 model.expanded.insert(model.current)
@@ -219,6 +224,7 @@ private struct GuideStepView: View {
     let number: Int
     let count: Int
     let step: Guide.Step
+    let news: Bool   // What's New's steps: no question first, no Ko-fi last
     let back: (() -> Void)?
     let next: () -> Void
     let skip: () -> Void
@@ -257,14 +263,14 @@ private struct GuideStepView: View {
     }
 
     @ViewBuilder private var skipButton: some View {
-        if number > 1 && number < count {
+        if (number > 1 || news) && number < count {
             Button("Pomiń przewodnik", action: skip).buttonStyle(.link).keyboardShortcut(.cancelAction)
         }
     }
 
     @ViewBuilder private var mainButtons: some View {
         HStack {
-            if number == 1 {
+            if number == 1 && !news {
                 // The first bubble asks: the guide is optional.
                 Button("Nie teraz", action: skip).keyboardShortcut(.cancelAction)
                 Button("Pokaż", action: next).keyboardShortcut(.defaultAction)
@@ -272,7 +278,7 @@ private struct GuideStepView: View {
                 if let back { Button("Wstecz", action: back) }
                 if number == count {
                     // Not the default button: Return must not open the browser by accident.
-                    Button("Wesprzyj na Ko-fi") { NSWorkspace.shared.open(supportURL); next() }
+                    if !news { Button("Wesprzyj na Ko-fi") { NSWorkspace.shared.open(supportURL); next() } }
                     Button("Gotowe", action: next).keyboardShortcut(.defaultAction)
                 } else {
                     Button("Dalej", action: next).keyboardShortcut(.defaultAction)

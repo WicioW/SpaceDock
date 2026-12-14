@@ -1056,6 +1056,11 @@ func selftest() {
     precondition(second.defaultID == la.id && second.selected != la.id)
     unselected.layouts = []; unselected.fixDefault()
     precondition(unselected.defaultID == nil)
+    // What's New: after an update to a version with an entry, once; a new install gets the guide
+    func due(_ last: String?, known: Bool = true, entry: Bool = true) -> Bool { WhatsNew.due(current: "0.6.0", last: last, knownUser: known, hasEntry: entry) }
+    precondition(due("0.5.0") && due(nil))   // nil: updated from a version that did not keep it
+    precondition(!due("0.6.0") && !due("0.5.0", entry: false) && !due(nil, known: false))
+    precondition(WhatsNew.entries.values.allSatisfy { (2...4).contains($0.count) })   // 2–4 items a bubble
     print("selftest OK")
 }
 
@@ -1235,6 +1240,7 @@ case "restore-fast": withOverlay { restore(fast: true) }; list()
 case "restore-bridge": withOverlay { restoreBridge() }; list()
 case "goto": print(goTo(Int(CommandLine.arguments.last ?? "") ?? -1) ? "OK" : "Nie udało się")
 case "panel-shot": panelShot(Array(CommandLine.arguments.dropFirst(2)))
+case "whatsnew-shot": whatsNewShot(Array(CommandLine.arguments.dropFirst(2)))
 case "dmg-background": MainActor.assumeIsolated { dmgBackground(Array(CommandLine.arguments.dropFirst(2))) }
 case "selftest": selftest()
 case "mcdump": mcdump()

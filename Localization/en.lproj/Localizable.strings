@@ -361,3 +361,20 @@
 /* Minimized windows on desktop tiles */
 "Zminimalizowane" = "Minimized";
 "zminimalizowane: %lld" = "minimized: %lld";
+
+/* What's New (WhatsNew.swift) */
+"Nowe w SpaceDock %@" = "New in SpaceDock %@";
+"Zaktualizowano z %@" = "Updated from %@";
+"OK" = "Got It";
+"Co nowego w %@…" = "What's New in %@…";
+"Nowości" = "What's New";
+"Pokaż nowości" = "Show What's New";
+"Co się zmieniło w tej wersji." = "What changed in this version.";
+"Przeciągaj kafelki" = "Drag tiles";
+"Jak w Mission Control, w układzie na ekranie: kafelki się rozsuwają, a przestrzeń przestawia się od razu, także na inny monitor. Kafelki stoją w kolejności z ekranu, a żółte „Przestawione z N” ma tylko przesunięty." = "Like Mission Control, in the layout on screen: tiles make room and the Space moves at once, also to another monitor. Tiles follow the screen's order, and only the moved one gets the yellow “Moved from N”.";
+"Zamknij puste biurko" = "Close empty desktops";
+"Puste biurko ma ✕ na kafelku i zamyka się jednym kliknięciem." = "An empty desktop has ✕ on its tile and closes with one click.";
+"Mniej nowych biurek" = "Fewer new desktops";
+"„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "Restore first borrows a spare empty desktop from the other monitor and adds a new one only when there is none.";
+"Zminimalizowane okna" = "Minimized windows";
+"Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "On the desktop map they sit in a Dock strip at the bottom and no longer cover open windows. A desktop outside the save shows its windows too.";

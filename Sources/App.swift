@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // `spaces-layout app` (or the .app bundle): window with the saved Spaces per monitor set,
 // plus a menu bar icon. Reading and saving need no Accessibility; restore and the watcher do.
@@ -115,7 +116,7 @@ final class Model: ObservableObject {
     private var clicks: Any?
 
     init() {
-        liveWindows = liveDesktopWindows(liveDisplays(), titles: false)   // no "missing" flash at start
+        liveWindows = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include)   // no "missing" flash at start
         pendingWindows = liveWindows
         refresh()
         selection = current
@@ -174,6 +175,86 @@ final class Model: ObservableObject {
     @Published var kbNote: String?      // why Enter did not go there: a red ring and this under the tile
 
     func clearKeyboard() { kbMonitor = nil; kbTile = nil; kbNote = nil }
+
+    // MARK: Dragging tiles (docs/app.md, "Przeciąganie kafelków")
+
+    /// A tile being dragged: its Space (nil: nothing on screen behind it, only in a preview) and
+    /// where it came from. `DropTarget`: where it would land, its place among that display's tiles
+    /// once it is there (the tiles make room for it, like in Mission Control).
+    struct TileDrag: Equatable { let space: Int?; let display: String; let tile: Int }
+    struct DropTarget: Equatable { let display: String; let place: Int }
+    /// Apart from the model: the pointer moves it many times a second, and only the tiles need to
+    /// redraw then, not the whole window (that made the drag stutter, 2026-12-14).
+    let dragState = DragState()
+    @Published var dropNote: String?   // why a drop moved nothing, a few seconds over the monitors
+    private var dragWatch: Timer?
+    private var noteGeneration = 0
+
+    /// A drag ends without telling the tiles when it is dropped outside them: clear its marks
+    /// once the mouse button is up.
+    func startDrag(_ d: TileDrag) {
+        dragState.drag = d
+        dragWatch?.invalidate()
+        dragWatch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] t in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            t.invalidate(); self?.dragState.end()
+        }
+    }
+
+    func flashDropNote(_ s: String.LocalizationValue) {
+        dropNote = String(localized: s)
+        speak(dropNote!)
+        noteGeneration += 1
+        let g = noteGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if self?.noteGeneration == g { self?.dropNote = nil } }
+    }
+
+    /// The dragged tile let go between `left` and `right` on display `d`: its Space moves there at
+    /// once, like in Mission Control; the save stays as it was (the tiles then show the difference,
+    /// "Zapisz" keeps it). Only the layout on screen: in a preview nothing on screen is behind the tiles.
+    func drop(on d: String, left: [Int?], right: [Int?]) {
+        guard let drag = dragState.drag else { return }
+        let back = { [dragState] in withAnimation(.easeOut(duration: 0.2)) { dragState.end() } }   // the tiles go back
+        guard let id = drag.space, !isPreview(selection ?? current) else {
+            back(); flashDropNote("Przesuwać można tylko układ, który jest na ekranie"); return
+        }
+        guard NSClassFromString("SLSBridgedMoveManagedSpaceToDisplayIndexOperation") != nil else {
+            back(); flashDropNote("Przeciąganie przestrzeni wymaga macOS 26 lub nowszego"); return
+        }
+        guard trusted, !busy else { back(); NSSound.beep(); return }
+        busy = true
+        restoring = true   // the watcher sits it out
+        // The tiles stay as dropped until the bar is read again: ending the drag now would put them
+        // back for the ~0.1 s of the move and then jump them forward.
+        dragWatch?.invalidate()
+        DispatchQueue.global().async {
+            let ok = dropSpace(id, on: d, left: left, right: right)
+            DispatchQueue.main.async {
+                restoring = false
+                self.busy = false
+                self.refresh()
+                if ok { self.dragState.end() } else { back(); self.flashDropNote("Tej przestrzeni nie udało się tam przesunąć") }
+            }
+        }
+    }
+
+    /// The ✕ of an empty desktop's tile: closed in Mission Control (`removeDesktop`), which opens for a moment.
+    func closeDesktop(_ id: Int) {
+        guard trusted, !busy else { NSSound.beep(); return }
+        busy = true
+        restoring = true   // the watcher sits it out
+        DispatchQueue.global().async {
+            let why = desktopClosable(id)   // the ✕ can't see minimized windows (the 0.5 s poll skips them)
+            let ok = why == nil && removeDesktop(id)
+            DispatchQueue.main.async {
+                restoring = false
+                self.busy = false
+                self.refresh()
+                if why != nil { self.flashDropNote("Na tym biurku są okna, także zminimalizowane: nie zamykam go") }
+                else if !ok { self.flashDropNote("Tego biurka nie udało się zamknąć") }
+            }
+        }
+    }
 
     /// Where the window is, as numbers (1-based): set / layout / monitor from the left / Space on it.
     /// As deep as the selection goes: no monitor framed = set / layout.
@@ -272,7 +353,9 @@ final class Model: ObservableObject {
         let shown = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) }
         defer { windowsShown = shown }
         guard shown || always else { return }
-        let windows = liveDesktopWindows(liveDisplays(), titles: false)
+        // Minimized ones too, marked (`isOrderedIn` is read for every window anyway): a desktop with
+        // only minimized windows is not empty (its tile showed none and offered ✕, 2026-12-14).
+        let windows = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include)
         if (shown && !windowsShown) || windows == pendingWindows, windows != liveWindows { liveWindows = windows }
         pendingWindows = windows
     }
@@ -1619,6 +1702,7 @@ struct ProfileView: View {
                 }
             }
             if preview, key == model.current, let viewed { banner(viewed) }
+            if let note = model.dropNote { DropNoteBar(text: note) }
             if let viewed {
                 // The panel look's states (ok, moved, missing, …): one computation for both looks.
                 HStack(alignment: .top, spacing: 16) {
@@ -1954,12 +2038,13 @@ struct WindowMap: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 2).fill(fill)
                         RoundedRectangle(cornerRadius: 2)
-                            .strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1.2, dash: t.state == .missing ? [3, 2] : []))
+                            .strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1.2, dash: t.state == .missing || t.minimized ? [3, 2] : []))
                         if r.width >= 16, r.height >= 14 {
                             Image(nsImage: appIcon(t.window.bundleID)).resizable().frame(width: 12, height: 12)
                                 .opacity(t.state == .missing ? 0.5 : 1)
                         }
                     }
+                    .opacity(t.minimized ? 0.55 : 1)   // minimized or hidden: dimmed at its last place
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }
@@ -1990,7 +2075,7 @@ struct WindowList: View {
             return prefix + "\u{00A0}\(o.desk)"   // the number never alone on the next line
         }
         return switch t.state {
-        case .ok: nil
+        case .ok: t.minimized ? String(localized: "Zminimalizowane") : nil
         case .elsewhere: desk(String(localized: "Na biurku"))
         case .guest: desk(String(localized: "Z biurka"))
         case .moved: String(localized: "Przesunięte")
@@ -2043,19 +2128,19 @@ struct MonitorView: View {
             Group {
                 if tiles.isEmpty {
                     Text("Tylko biurka").font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(10)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
-                        ForEach(Array(tiles.enumerated()), id: \.offset) { i, t in
-                            VStack(spacing: 4) {
-                                SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid)
-                                if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
-                            }
+                    // The padding is part of the drop target: the whole gray box takes the tile.
+                    DragGrid(ds: model.dragState, display: uuid, tiles: tiles, minWidth: 120,
+                             preview: model.isPreview(model.selection ?? model.current), pad: 10) { i in
+                        let t = tiles[i]
+                        VStack(spacing: 4) {
+                            SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid)
+                            if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
                         }
                     }
                 }
             }
-            .padding(10)
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3), lineWidth: 1))
@@ -2072,6 +2157,208 @@ struct MonitorView: View {
 
 /// The pointer over a view (no @State: see Model.columns).
 final class HoverFlag: ObservableObject { @Published var on = false }
+
+// MARK: Dragging tiles (docs/app.md, "Przeciąganie kafelków"), both looks
+
+/// The drag in progress and where it would land (see `Model.dragState`).
+final class DragState: ObservableObject {
+    @Published var drag: Model.TileDrag?
+    @Published var target: Model.DropTarget?
+    /// Each display's tile frames in its grid, by tile index, as laid out with nobody making room.
+    /// Where a tile lands is measured against these, not against the tiles moving aside under the
+    /// pointer: measured against those, the room moved the place, which moved the room (the first
+    /// try flickered, 2026-12-14). Not drawn, so not published.
+    var frames: [String: [Int: CGRect]] = [:]
+    func end() { if drag != nil { drag = nil }; if target != nil { target = nil } }
+}
+
+/// Where a dragged tile lands on a display: the place of the tile frame nearest the pointer
+/// (`frames`: the display's tiles as laid out before the drag). Its own display: that place, the
+/// others make room. Another display: before or after that tile, by which half the pointer is on.
+func dropPlace(_ p: CGPoint, frames: [CGRect], own: Bool) -> Int {
+    func distance(_ r: CGRect) -> CGFloat { hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY)) }
+    guard let k = frames.indices.min(by: { distance(frames[$0]) < distance(frames[$1]) }) else { return 0 }
+    return own ? k : p.x < frames[k].midX ? k : k + 1
+}
+
+/// The order a display's tiles show in while one is dragged: tile `from` (dragged from here) moved
+/// to place `to`, or a hole (-1) at `to` for a tile from another display.
+func dragOrder(count: Int, from: Int?, to: Int?) -> [Int] {
+    var order = Array(0..<count)
+    guard let to else { return order }
+    if let from, order.indices.contains(from) {
+        order.remove(at: from)
+        order.insert(from, at: min(max(to, 0), order.count))
+    } else {
+        order.insert(-1, at: min(max(to, 0), count))
+    }
+    return order
+}
+
+/// A monitor's tiles that make room for a dragged tile, Mission Control style, both looks. The
+/// whole grid is one drop target (no dead strips between tiles). `cell` draws tile i.
+struct DragGrid<Cell: View>: View {
+    @EnvironmentObject var model: Model
+    @ObservedObject var ds: DragState
+    let display: String
+    let tiles: [PanelTile]
+    let minWidth: CGFloat
+    let preview: Bool
+    var holeColor: Color = .accentColor
+    var holeRadius: CGFloat = 8
+    var pad: CGFloat = 0
+    @ViewBuilder let cell: (Int) -> Cell
+
+    private var here: Bool { ds.target?.display == display }
+    private var from: Int? { ds.drag?.display == display ? ds.drag?.tile : nil }
+    private var order: [Int] { dragOrder(count: tiles.count, from: from, to: here ? ds.target?.place : nil) }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+            ForEach(order, id: \.self) { i in
+                if i < 0 {   // a tile from another monitor lands here
+                    let size = ds.drag.flatMap { ds.frames[$0.display]?[$0.tile]?.size } ?? CGSize(width: minWidth, height: 96)
+                    DropHole(color: holeColor, radius: holeRadius).frame(height: size.height)
+                } else {
+                    cell(i).modifier(TileDragDrop(ds: ds, display: display, tiles: tiles, i: i, preview: preview,
+                                                  holeColor: holeColor, holeRadius: holeRadius))
+                }
+            }
+        }
+        .padding(pad)
+        .contentShape(Rectangle())
+        .coordinateSpace(name: "grid-\(display)")
+        .onDrop(of: [.text], delegate: GridDropDelegate(model: model, display: display, tiles: tiles))
+    }
+}
+
+/// The place a dragged tile would take: a dashed outline.
+struct DropHole: View {
+    let color: Color
+    let radius: CGFloat
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius).strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            .background(RoundedRectangle(cornerRadius: radius).fill(color.opacity(0.08)))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A monitor's grid under a dragged tile: the tiles make room where it would land. Let go:
+/// `Model.drop` moves the Space there (or says why not, and the tiles go back).
+struct GridDropDelegate: DropDelegate {
+    let model: Model
+    let display: String
+    let tiles: [PanelTile]
+
+    private var ds: DragState { model.dragState }
+    private var own: Bool { ds.drag?.display == display }
+    private func place(_ p: CGPoint) -> Int {
+        let f = ds.frames[display] ?? [:]
+        return dropPlace(p, frames: tiles.indices.compactMap { f[$0] }, own: own)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool { ds.drag != nil }
+    func dropEntered(info: DropInfo) { aim(info.location) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { aim(info.location); return DropProposal(operation: .move) }
+    func dropExited(info: DropInfo) {
+        if ds.target?.display == display { withAnimation(.easeOut(duration: 0.2)) { ds.target = nil } }
+    }
+    func performDrop(info: DropInfo) -> Bool {
+        guard let drag = ds.drag else { return false }
+        let to = ds.target?.display == display ? ds.target!.place : place(info.location)
+        let order = dragOrder(count: tiles.count, from: own ? drag.tile : nil, to: to)
+        let k = order.firstIndex(of: own ? drag.tile : -1) ?? order.count
+        let spaces = { (s: ArraySlice<Int>) in s.filter { $0 >= 0 }.map { tiles[$0].space } }
+        model.drop(on: display, left: spaces(order[..<k]), right: spaces(order[(k + 1)...]))
+        return true
+    }
+    private func aim(_ p: CGPoint) {
+        let t = Model.DropTarget(display: display, place: place(p))
+        if ds.target != t { withAnimation(.easeOut(duration: 0.2)) { ds.target = t } }
+    }
+}
+
+/// A tile of a monitor that can be dragged (its Space on screen; any tile in a preview, which only
+/// says why it can't move). While dragged it is the hole where it would land on its own monitor
+/// (faded at its place while the pointer is elsewhere). Reports its frame for `dropPlace`, but not
+/// while its grid makes room. VoiceOver: move left / right on the layout on screen.
+struct TileDragDrop: ViewModifier {
+    @EnvironmentObject var model: Model
+    @ObservedObject var ds: DragState
+    let display: String
+    let tiles: [PanelTile]
+    let i: Int
+    let preview: Bool
+    var holeColor: Color = .accentColor
+    var holeRadius: CGFloat = 8
+
+    private var tile: PanelTile { tiles[i] }
+
+    func body(content: Content) -> some View {
+        let dragged = ds.drag?.display == display && ds.drag?.tile == i
+        let hole = dragged && ds.target?.display == display
+        let shown = content
+            .opacity(hole ? 0 : dragged ? 0.35 : 1)
+            .overlay { if hole { DropHole(color: holeColor, radius: holeRadius) } }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("grid-\(display)")) } action: { f in
+                if ds.target?.display != display { ds.frames[display, default: [:]][i] = f }
+            }
+            .accessibilityActions {
+                if !preview, tile.space != nil, !model.busy {
+                    if i > 0 { Button("Przesuń w lewo") { move(to: i - 1) } }
+                    if i < tiles.count - 1 { Button("Przesuń w prawo") { move(to: i + 2) } }
+                }
+            }
+        return Group {
+            if preview || tile.space != nil {
+                shown.onDrag {
+                    let d = Model.TileDrag(space: preview ? nil : tile.space, display: display, tile: i)
+                    DispatchQueue.main.async { model.startDrag(d) }
+                    return NSItemProvider(object: "spacedock-space:\(tile.space ?? 0)" as NSString)
+                } preview: { TileDragPreview(tile: tile) }
+            } else {
+                shown
+            }
+        }
+    }
+
+    private func move(to gap: Int) {
+        model.dragState.drag = Model.TileDrag(space: tile.space, display: display, tile: i)
+        model.drop(on: display, left: tiles[..<gap].map(\.space), right: tiles[gap...].map(\.space))
+    }
+}
+
+/// What follows the pointer while a tile is dragged: its icon and name.
+struct TileDragPreview: View {
+    let tile: PanelTile
+    var body: some View {
+        VStack(spacing: 4) {
+            if tile.entry.isDesktop {
+                Image(systemName: "menubar.dock.rectangle").font(.system(size: 26))
+            } else {
+                Image(nsImage: appIcon(tile.entry.bundleID)).resizable().frame(width: 32, height: 32)
+            }
+            Text(verbatim: tile.entry.isDesktop ? String(localized: "Biurko") : tile.entry.app).font(.caption).lineLimit(1)
+        }
+        .padding(8)
+        .frame(width: 120, height: 84)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .windowBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.5), lineWidth: 1))
+    }
+}
+
+/// Why a drop moved nothing (a preview, no macOS 26, the move failed), for a few seconds.
+struct DropNoteBar: View {
+    let text: String
+    var body: some View {
+        Label(text, systemImage: "hand.raised")
+            .font(.callout)
+            .foregroundStyle(Color.bad)
+            .padding(.vertical, 6).padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.bad.opacity(0.12)))
+    }
+}
 
 struct SpaceTile: View {
     @EnvironmentObject var model: Model
@@ -2094,13 +2381,19 @@ struct SpaceTile: View {
             missingWindows > 0 ? (String(localized: "Brak okien: \(missingWindows)"), Color.bad)
                 : windowDiffs > 0 ? (String(localized: "Okna nie na miejscu: \(windowDiffs)"), Color.moved)
                 : guests > 0 ? (String(localized: "Okna z innych biurek: \(guests)"), Color.moved) : nil
-        case .moved: (tile.other.map { String(localized: "Na monitorze \($0)") } ?? String(localized: "Przestawione") + " › \(tile.now)", Color.moved)
+        case .moved: (tile.other.map { String(localized: "Na monitorze \($0)") } ?? String(localized: "Przestawione z \(tile.from)"), Color.moved)
         case .unsaved: (tile.other.map { String(localized: "Z monitora \($0)") } ?? String(localized: "Nie zapisane"), Color.new)
         case .missing: (entry.isDesktop ? String(localized: "Brak biurka") : String(localized: "Nie otwarte"), Color.bad)
         case .noFullScreen: (String(localized: "Nie na pełnym ekranie"), Color.bad)
         }
     }
     private var name: String { entry.isDesktop ? String(localized: "Biurko") : entry.app }   // saves store the Polish word
+    /// An empty desktop of the layout on screen that is not its monitor's only one (macOS keeps one).
+    private var closable: Bool {
+        guard entry.isDesktop, let id = tile.space, !model.isPreview(model.selection ?? model.current),
+              !model.liveWindows.contains(where: { $0.space == id }) else { return false }
+        return (model.liveSpaces[display] ?? []).filter { $0.bundle == desktopID }.count > 1
+    }
 
     var body: some View {
         let listKey = "\(display)#\(index - 1)", open = model.openDesktops.contains(listKey)
@@ -2134,6 +2427,9 @@ struct SpaceTile: View {
             if !entry.title.isEmpty {
                 Text(entry.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
+            if case let m = tile.windows.filter(\.minimized).count, m > 0 {
+                Text("zminimalizowane: \(m)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
             if let mark {
                 Text(verbatim: mark.text).font(.caption2.weight(.semibold)).foregroundStyle(mark.color)
                     .lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -2141,7 +2437,7 @@ struct SpaceTile: View {
                 Text(verbatim: "#\(w)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-        // VoiceOver: one element, "3. Pages, Quarterly report, Przestawione › 4"; Enter on it goes there.
+        // VoiceOver: one element, "3. Pages, Quarterly report, Przestawione z 4"; Enter on it goes there.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(index). \(name)" + (entry.title.isEmpty ? "" : ", \(entry.title)")
                                  + (tile.windows.isEmpty ? "" : ", " + tile.windows.map(\.window.app).joined(separator: ", ")) + (mark.map { ", \($0.text)" } ?? "")))
@@ -2178,6 +2474,16 @@ struct SpaceTile: View {
                 .disabled(model.busy || !model.trusted)
                 .help("Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)")
                 .accessibilityLabel("Otwórz apkę")
+            } else if let id = tile.space, closable {
+                // An empty desktop on screen, not its monitor's only one: ✕ closes it (Mission Control's ✕).
+                Button { model.closeDesktop(id) } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .padding(4)
+                .disabled(model.busy || !model.trusted)
+                .help("Zamknij puste biurko")
+                .accessibilityLabel("Zamknij puste biurko")
             }
         }
         .overlay {   // picked by a click or the keyboard: a ring just outside the tile, so a colored mark stays visible
@@ -2200,6 +2506,7 @@ struct SpaceTile: View {
         }
         .simultaneousGesture(TapGesture().onEnded { model.kbTile = nil; model.kbNote = nil; if let id = tile.space { model.pickedSpace = id } })
         .help(tile.space == nil ? (entry.title.isEmpty ? name : "\(name) — \(entry.title)")
+              + (tile.isError && !entry.isDesktop && !model.isPreview(model.selection ?? model.current) ? "\n" + String(localized: "Otwórz apkę, żeby ją przesunąć") : "")
               : (entry.title.isEmpty ? name : "\(name) — \(entry.title)") + "\n" + String(localized: "Kliknij dwa razy, żeby przejść do tej przestrzeni"))
     }
 }

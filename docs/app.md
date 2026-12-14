@@ -74,6 +74,15 @@ tę przestrzeń (podniesienie okna przez SkyLight + AX, `goTo`), ↗ na czerwony
 Przestrzeń z zapisu stojąca na innym monitorze (od 2026-12-13, `layoutDiff`: `elsewhere` / `guest`):
 na monitorze z zapisu żółty kafelek „Na monitorze <nazwa>”, a tam, gdzie stoi teraz, niebieski
 „Z monitora <nazwa>”; w neonie to samo wielkimi literami. Wcześniej znikała z monitora, na którym stoi.
+Kafelki podłączonego zestawu (także w podglądzie innego jego układu) stoją w kolejności z ekranu,
+jak pasek Mission Control (od 2026-12-14, `liveOrder`); kafelek bez przestrzeni na tym pasku
+(czerwony, „Na monitorze …”) stoi za sąsiadem, za którym jest w zapisie. Kolejność zapisu widać w
+neonie w polu połączeń (górny rząd). Żółte „Przestawione z N” (N = miejsce w zapisie) dostaje
+najmniej przestrzeni, które tłumaczą różnicę (`outOfOrder`: najdłuższy ciąg w dobrej kolejności
+zostaje, reszta żółta): przeciągnięcie jednej zaznacza tylko ją, zamiana dwóch jedną z nich.
+Wcześniej kafelki stały w kolejności zapisu z „Przestawione › N” (N = miejsce teraz) i każda
+przesunięta o jedno była żółta: po przeciągnięciu jednej przestrzeni wyglądało, jakby nic się nie
+ruszyło, a żółte było prawie wszystko (test 2026-12-14).
 Pasek boczny to płaska lista z własną strzałką zestawu, nie `DisclosureGroup` (2026-12-13): na
 macOS 27 jego `NSOutlineView` przy rozwinięciu zestawu nad zaznaczonym wierszem zostawiał stary
 widok tego wiersza w dawnym miejscu, na innych wierszach (dwa fioletowe, dwa BIEŻĄCY, nałożone
@@ -120,6 +129,49 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
 - **Podgląd:** klik w inny układ pokazuje go bez ruszania ekranu (pasek „Oglądasz zapisany
   układ…”, kolory = różnica z ekranem). „Wczytaj „…”” przywraca go i robi wybranym, „Wróć do
   „…”” wraca do układu na ekranie. W podglądzie zapis jest wyłączony.
+- **Przeciąganie kafelków** (od 2026-12-14, oba wyglądy, macOS 26+): jak w Mission Control.
+  Kafelek przestrzeni, która jest na ekranie (zwykły, niebieski, żółty), chwytasz i upuszczasz w
+  innym miejscu, także na innym monitorze. Kafelki rozsuwają się jak w Mission Control: chwycony
+  staje się przerywanym polem tam, gdzie wyląduje (na swoim monitorze), na innym monitorze pole
+  wchodzi przed albo za kafelek, nad którego połową jest kursor (`DragGrid`, `dragOrder`). Miejsce
+  liczy `dropPlace` od ramek kafelków sprzed przeciągania (`DragState.frames`, nie od kafelków,
+  które właśnie się odsuwają), najbliższa ramka wygrywa; cała siatka z marginesem to jeden cel
+  upuszczenia. Historia: pierwsza wersja liczyła miejsce od kafelka pod kursorem, więc rozsunięcie
+  zmieniało miejsce, a to znowu rozsunięcie (migotanie); druga dawała pionową kreskę bez
+  rozsuwania. Stan przeciągania (`DragState`) jest poza `Model`: zmiana przy każdym ruchu myszy
+  przerysowywała całe okno (liczenie `PanelData`), stąd zacinanie. Po upuszczeniu kafelki zostają
+  tak, jak upuszczone, do odczytu paska po ruchu (inaczej na ~0,1 s wracały i skakały); gdy ruch
+  się nie uda albo to podgląd, wracają z animacją.
+  Biurko na inny monitor jedzie jak w Mission Control, Bezpośrednio, razem z oknami. Gdy było
+  ostatnim biurkiem swojego monitora, macOS dokłada tam nowe, puste (monitor zawsze ma jedno), a po
+  odłączeniu monitora jego biurka (poza pierwszym) zjeżdżają na laptopa: tak samo przy przeciąganiu
+  w Mission Control. Próba „nowe biurko na docelowym + okna + zamknięcie starego” (`dropDesktop`,
+  2026-12-14) dawała tę samą liczbę biurek, a na dwóch monitorach nie działała: Mission Control
+  nie podawał „+” (`mc.spaces.add`) w 2 s; wycofana. Nadmiarowe puste biurka zamyka ✕.
+- **Biurka przy przywracaniu i ✕** (2026-12-14): brakujące biurko monitora najpierw bierze się z
+  innego monitora: puste biurko ponad to, co zapis trzyma na tamtym monitorze, przejeżdża
+  Bezpośrednio (`borrowDesktops`, bez Mission Control; monitor nigdy nie oddaje ostatniego).
+  Dopiero brakujące dalej dodaje „+” (`addDesktops`). Który „+” należy do którego monitora, nie
+  wynika pewnie z ramki AX: na dwóch monitorach „+” dodawał biurko na złym, przy każdym
+  przywróceniu od nowa (z jednego biurka zrobiło się pięć). Teraz każde naciśnięcie jest
+  sprawdzane: biurko, które wyrosło na innym monitorze, od razu się zamyka i idzie następny „+”;
+  nieudane dodawanie nie powtarza się dla tego zestawu do restartu apki (`desktopsAddFailed`).
+  Zamykanie (`removeDesktopInMissionControl`, `AXRemoveDesktop`): tylko puste biurko i nie ostatnie
+  monitora; pasek monitora to ten z tyloma miniaturkami, ile monitor ma przestrzeni (ramka tylko
+  rozstrzyga remis; dalej niepewne = nic). Pusty kafelek biurka w układzie na ekranie ma ✕
+  („Zamknij puste biurko”, `Model.closeDesktop`), na razie tylko w zwykłym wyglądzie. Po upuszczeniu przestrzeń od razu
+  staje tam metodą Bezpośrednio (`dropSpace` → `bridgedMoveSpace`, ~0,1 s, bez baneru), zawsze
+  ta, niezależnie od ustawionej metody, bez zapasowych. Zapis się nie zmienia: kafelki i ▲
+  pokazują różnicę, utrwala ją dopiero „Zapisz” (automatyczny zapis, gdy włączony, jak po ruchu w
+  Mission Control). Miejsce na pasku liczy `dropIndex`: za najbliższym kafelkiem z lewej, którego
+  przestrzeń stoi na tym monitorze, inaczej przed najbliższym z prawej (czerwone pomijane).
+  Czerwonego kafelka (apka zamknięta / nie na pełnym ekranie) w układzie na ekranie nie da się
+  chwycić: podpowiedź „Otwórz apkę, żeby ją przesunąć”. W podglądzie innego układu albo
+  niepodłączonego zestawu chwycić się da, ale upuszczenie tylko pokazuje komunikat („Przesuwać
+  można tylko układ, który jest na ekranie”, ~4 s, VoiceOver go czyta); tak samo bez macOS 26 i
+  gdy ruch się nie uda. Neon pokazuje jeden monitor: kafelek nad zakładką innego monitora otwiera
+  go, puszczony na zakładce staje na końcu jego paska. VoiceOver: akcje „Przesuń w lewo / w prawo”.
+  Koniec przeciągania poza kafelkami łapie timer (przycisk myszy puszczony), bo SwiftUI go nie zgłasza.
 - **Klawiatura w oknie** (od 2026-11-28, oba wyglądy, okno na wierzchu), dwa poziomy:
   - ↑ / ↓: poprzedni / następny układ na liście, po kolei przez wszystkie zestawy (zestawy bez
     układu pominięte); tylko podgląd, nic nie przestawia. ← / →: obwódka na monitorze (→ zaczyna
@@ -306,7 +358,7 @@ i `python3 -m http.server --directory <tmp>`, adres `http://localhost:<port>/Spa
 
 Przyciski z samą ikoną mają etykiety (zębatka „Ustawienia”, ⋯ „Zmień nazwę albo usuń”, ↗ na
 czerwonym kafelku „Otwórz apkę”, w neonie ✕ „Zamknij”); ikony obok tekstu są ukryte. Kafelek
-zwykłego wyglądu to jeden element: „3. Pages, Quarterly report, Przestawione › 4”, a jego akcja
+zwykłego wyglądu to jeden element: „3. Pages, Quarterly report, Przestawione z 4”, a jego akcja
 (VO-Spacja) przechodzi do tej przestrzeni, jak podwójny klik. Komunikaty na ekranie („Układam
 przestrzenie…”, „Zmieniono układ na …”, „Nie wszystko się ułożyło”) siedzą w oknie bez fokusu,
 więc `Overlay.announce` mówi je przez `NSAccessibility` (`announcementRequested`), raz na tekst.
@@ -339,7 +391,12 @@ elementów trwało ~2 s). Stany okien w oknie apki czyta osobny odczyt co 0,5 s,
 widać, a co 2 s, gdy nie (sama lista okien i SkyLight, bez Dostępności; apki zwykłe zapamiętane
 na 30 s, bo `activationPolicy` pyta LaunchServices przez XPC: ~0,8% CPU zamiast ~4%). Stan
 zmienia się dopiero, gdy dwa kolejne odczyty się zgadzają (zmianę widać po ~0,5–1 s): w trakcie
-animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają.
+animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają. Od 2026-12-14
+odczyt bierze też okna zminimalizowane i ukrytych apek (oznaczone, `minimized: .include`;
+`isOrderedIn` i tak był czytany dla każdego okna): na mapie biurka są przerywane i przygaszone, w
+miejscu z zapisu, pod kafelkiem „zminimalizowane: N”, i nie liczą się jako różnica (wcześniej
+były czerwonym „brak”). Biurko z samymi zminimalizowanymi oknami wyglądało na puste i miało ✕.
+Biurko spoza zapisu też pokazuje swoje okna (wcześniej mapę miały tylko biurka z zapisu).
 Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
 
 W oknie: kafelek biurka to miniatura ułożenia okien z ikonami (do 4, z przodu), liczba okien i

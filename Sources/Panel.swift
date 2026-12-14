@@ -214,16 +214,19 @@ struct WindowTile {
     /// is its place on that display's bar, `monitor` that display's number in the set (1 = left),
     /// nil when it is the tile's own display.
     var other: (desk: Int, monitor: Int?)? = nil
+    /// Minimized, or its app hidden: still on its desktop (macOS 27), drawn dashed and dimmed at its
+    /// last place; not a difference from the save (2026-12-14).
+    var minimized = false
     /// Counts as "the layout differs": an unsaved window does not (new windows come and go).
     var differs: Bool { state == .elsewhere || state == .moved || state == .missing }
 }
 
 struct PanelTile {
-    let index: Int
+    var index: Int           // place among the monitor's tiles
     let num: String          // place in the save, "+" for a Space not saved
     let entry: Entry
     var state: SpaceState
-    var now = 0              // place on the bar now, for a moved Space
+    var from = 0             // a moved Space's place in the save
     var space: Int? = nil    // the Space on the bar now (connected set), to go to it
     var windows: [WindowTile] = []   // a desktop's ordinary windows, front to back
     /// The other monitor's name: where a saved Space stands now (moved), or where a Space standing
@@ -247,7 +250,7 @@ struct PanelTile {
     var word: String {
         switch state {
         case .ok: U("Zgodny")
-        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione") + " › \(now)"
+        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione z \(from)")
         case .unsaved: other.map { U("Z monitora") + " " + $0.uppercased() } ?? U("Nie zapisane")
         case .missing: entry.isDesktop ? U("Brak biurka") : U("Nie otwarte")
         case .noFullScreen: U("Nie na pełnym ekranie")
@@ -256,7 +259,7 @@ struct PanelTile {
     var short: String {
         switch state {
         case .ok: ""
-        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione") + " › \(now)"
+        case .moved: other.map { U("Na monitorze") + " " + $0.uppercased() } ?? U("Przestawione z \(from)")
         case .unsaved: other.map { U("Z monitora") + " " + $0.uppercased() } ?? U("Nowa") + (" " + J("未保存"))
         case .missing: U("Brak") + (" " + J("未起動"))
         case .noFullScreen: U("Okno") + (" " + J("相違"))
@@ -292,10 +295,11 @@ struct PanelMonitor {
     var windowDiffs: Int { tiles.flatMap(\.windows).filter(\.differs).count }
     var hasError: Bool { tiles.contains { $0.isError } }
 
+    let savedTiles: [Int]       // the tiles in the save, in save order (top cell i = tile savedTiles[i])
+
     // The same Space as a tile and as cells of the connection field (a tile's index = its place in `tiles`).
     // ponytail: the k-th tile "not saved" is taken for the k-th "+" cell of the now row; carry the
     // Space ID in both if they ever come in different orders.
-    private var savedTiles: [Int] { tiles.indices.filter { tiles[$0].state != .unsaved } }
     private var newTiles: [Int] { tiles.indices.filter { tiles[$0].state == .unsaved } }
     private var newCells: [Int] { bottom.indices.filter { bottom[$0].state == .unsaved } }
 
@@ -320,10 +324,35 @@ struct PanelStatus {
 }
 
 /// `links`: (place in the save, place on the bar) of each saved Space on the bar, in save order.
-/// Returns (place in the save, place on the bar from 1) of every one whose rank among them differs.
-func outOfOrder(_ links: [(Int, Int)]) -> [(Int, Int)] {
-    let places = links.map(\.1).sorted()
-    return links.enumerated().compactMap { k, l in places[k] != l.1 ? (l.0, l.1 + 1) : nil }
+/// Returns the places in the save of the fewest Spaces whose moving explains the bar, like Mission
+/// Control shows it: one Space dragged elsewhere is the only one marked (not every one it shifted).
+/// The rest is the longest run that kept its order. Missing and unsaved Spaces don't count.
+func outOfOrder(_ links: [(Int, Int)]) -> [Int] {
+    // Longest increasing run of bar places, in save order (patience sorting, O(n log n)).
+    var tails: [Int] = [], prev = [Int](repeating: -1, count: links.count)
+    for k in links.indices {
+        let p = links[k].1
+        var lo = 0, hi = tails.count
+        while lo < hi { let m = (lo + hi) / 2; if links[tails[m]].1 < p { lo = m + 1 } else { hi = m } }
+        if lo > 0 { prev[k] = tails[lo - 1] }
+        if lo == tails.count { tails.append(k) } else { tails[lo] = k }
+    }
+    var keep = Set<Int>(), k = tails.last ?? -1
+    while k >= 0 { keep.insert(k); k = prev[k] }
+    return links.indices.filter { !keep.contains($0) }.map { links[$0].0 }
+}
+
+/// The order a connected monitor's tiles show in: as on its bar now (`bar`, Space IDs). A tile
+/// with no Space on this bar (missing, or standing on another monitor) follows the tile before it
+/// in `spaces` (save order) that is on the bar, or comes first. Returns indices into `spaces`.
+func liveOrder(spaces: [Int?], bar: [Int]) -> [Int] {
+    let pos = Dictionary(bar.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+    var after: [Int: [Int]] = [:], anchor = -1   // bar place (-1 = first) → off-bar tiles behind it
+    for (i, s) in spaces.enumerated() {
+        if let s, let p = pos[s] { anchor = p } else { after[anchor, default: []].append(i) }
+    }
+    let onBar = spaces.indices.filter { spaces[$0].flatMap { pos[$0] } != nil }.sorted { pos[spaces[$0]!]! < pos[spaces[$1]!]! }
+    return (after[-1] ?? []) + onBar.flatMap { [$0] + (after[pos[spaces[$0]!]!] ?? []) }
 }
 
 struct PanelData {
@@ -375,15 +404,32 @@ struct PanelData {
                 // Out of order: every Space whose place among the saved ones on the bar is not its
                 // place in the save (two swapped Spaces are both marked). Missing and unsaved
                 // Spaces do not count, so they shift nobody's place.
-                for (i, now) in outOfOrder(links) {
+                for i in outOfOrder(links) {
                     ts[saved[i]].state = .moved
-                    ts[saved[i]].now = now
+                    ts[saved[i]].from = i + 1
                 }
             }
             ts = PanelData.withWindows(ts, model: model, display: d, layout: layout, connected: connected)
+            if connected {   // a desktop not in the save shows its windows too (it used to look empty)
+                for k in ts.indices where ts[k].entry.isDesktop && ts[k].state == .unsaved && ts[k].windows.isEmpty {
+                    guard let id = ts[k].space else { continue }
+                    ts[k].windows = PanelData.minimizedLast(model.liveWindows.filter { $0.space == id }.compactMap { l in
+                        PanelData.share(l, model).map { WindowTile(window: SavedWindow(bundleID: l.bundleID, app: l.app, title: "", window: l.id, frame: $0),
+                                                                   state: .ok, minimized: l.minimized) }
+                    })
+                }
+            }
+            let top = saved.map { PanelCell(label: ts[$0].num, state: ts[$0].state) }
+            var savedTiles = saved
+            if connected {   // the tiles as on the bar now (the save's order is in the field's top row)
+                let order = liveOrder(spaces: ts.map(\.space), bar: (model.liveSpaces[d] ?? []).map(\.id))
+                var at = [Int](repeating: 0, count: ts.count)
+                for (k, j) in order.enumerated() { at[j] = k }
+                ts = order.enumerated().map { k, j in var t = ts[j]; t.index = k; return t }
+                savedTiles = saved.map { at[$0] }
+            }
             return PanelMonitor(uuid: d, name: model.name(d).uppercased(), tiles: ts,
-                                top: saved.map { PanelCell(label: ts[$0].num, state: ts[$0].state) },
-                                bottom: bottom, links: links)
+                                top: top, bottom: bottom, links: links, savedTiles: savedTiles)
         }
     }
 
@@ -420,13 +466,7 @@ struct PanelData {
         let savedOf = Dictionary(pairs.map { ($0.live, $0.saved) }, uniquingKeysWith: { a, _ in a })
         let taken = Set(pairs.map(\.live))
         var offset = all.firstIndex { $0.0 == d } ?? all.count
-        func share(_ w: LiveWindow) -> CGRect? {
-            // A window whose middle is off its display is mid Space switch: macOS slides the
-            // desktops' windows aside while it animates (log 2026-11-30: x + 1566); no frame then.
-            guard let a = model.visible[w.display], a.width > 0, a.height > 0, a.contains(CGPoint(x: w.bounds.midX, y: w.bounds.midY)) else { return nil }
-            return CGRect(x: (w.bounds.minX - a.minX) / a.width, y: (w.bounds.minY - a.minY) / a.height,
-                          width: w.bounds.width / a.width, height: w.bounds.height / a.height)
-        }
+        func share(_ w: LiveWindow) -> CGRect? { PanelData.share(w, model) }
         for (k, e) in entries.filter(\.isDesktop).enumerated() {
             let saved = e.windows ?? []
             defer { offset += saved.count }
@@ -439,6 +479,7 @@ struct PanelData {
                     let desk = model.liveSpaces[l.display]?.firstIndex { $0.id == l.space }
                     return WindowTile(window: w, state: .elsewhere, other: desk.map { ref(l.display, $0 + 1) })
                 }
+                if l.minimized { return WindowTile(window: w, state: .ok, minimized: true) }   // at its saved place, dimmed
                 guard let now = share(l) else { return WindowTile(window: w, state: .ok) }
                 let off = [now.minX - w.frame.minX, now.minY - w.frame.minY, now.width - w.frame.width, now.height - w.frame.height].contains { abs($0) > 0.05 }
                 return WindowTile(window: w, state: off ? .moved : .ok, now: off ? now : nil)
@@ -449,13 +490,25 @@ struct PanelData {
                 wins += live.indices.filter { !mine.contains($0) && live[$0].space == target }.compactMap { j in
                     share(live[j]).map { WindowTile(window: SavedWindow(bundleID: live[j].bundleID, app: live[j].app, title: "", window: live[j].id, frame: $0),
                                                     state: taken.contains(j) ? .guest : .unsaved,
-                                                    other: savedOf[j].map { ref(homes[$0].0, homes[$0].1) }) }
+                                                    other: savedOf[j].map { ref(homes[$0].0, homes[$0].1) }, minimized: live[j].minimized) }
                 }
             }
-            ts[desks[k]].windows = wins
+            ts[desks[k]].windows = minimizedLast(wins)
         }
         return ts
     }
+    /// A live window's frame as shares of its display's visible area. A window whose middle is off
+    /// its display is mid Space switch: macOS slides the desktops' windows aside while it animates
+    /// (log 2026-11-30: x + 1566); no frame then.
+    static func share(_ w: LiveWindow, _ model: Model) -> CGRect? {
+        guard let a = model.visible[w.display], a.width > 0, a.height > 0, a.contains(CGPoint(x: w.bounds.midX, y: w.bounds.midY)) else { return nil }
+        return CGRect(x: (w.bounds.minX - a.minX) / a.width, y: (w.bounds.minY - a.minY) / a.height,
+                      width: w.bounds.width / a.width, height: w.bounds.height / a.height)
+    }
+
+    /// Minimized windows after the ones on screen: the map draws the front ones.
+    static func minimizedLast(_ w: [WindowTile]) -> [WindowTile] { w.filter { !$0.minimized } + w.filter(\.minimized) }
+
     var diffs: Int { monitors.map(\.diffs).reduce(0, +) }
     var savedCount: Int { tiles.filter { $0.state != .unsaved }.count }
     var okCount: Int { tiles.filter { $0.state == .ok }.count }
@@ -1351,10 +1404,9 @@ struct PanelZone: View {
                         let wanted = CGFloat(20 + rows * 48 - 8)
                         VStack(spacing: 6) {
                             ScrollView(.vertical) {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
-                                    ForEach(m.tiles, id: \.index) { t in
-                                        tile(t)
-                                    }
+                                DragGrid(ds: model.dragState, display: m.uuid, tiles: m.tiles, minWidth: 124,
+                                         preview: model.isPreview(data.key), holeColor: th.k, holeRadius: 2) { i in
+                                    tile(m.tiles[i])
                                 }
                                 .padding(.top, 20)
                             }
@@ -1365,6 +1417,13 @@ struct PanelZone: View {
                                 }
                         }
                         .overlayPreferenceValue(PanelTileBounds.self) { anchors in windowPlan(m, anchors) }
+                        .overlay(alignment: .top) {   // why a drop moved nothing
+                            if let note = model.dropNote {
+                                Text(verbatim: "■ " + note.uppercased()).font(PanelFont.mono()).foregroundStyle(th.e)
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .background(Color.black).overlay(Rectangle().strokeBorder(th.e, lineWidth: 1))
+                            }
+                        }
                     }
                 }
             } else {
@@ -1441,6 +1500,11 @@ struct PanelZone: View {
             .contentShape(Rectangle())
         } }
         .buttonStyle(.plain)
+        // A dragged tile over another monitor's tab opens that monitor (one at a time here);
+        // let go on the tab: the end of its bar.
+        .onDrop(of: [.text], delegate: MonitorTabDrop(model: model, display: m.uuid, tiles: m.tiles) {
+            if state.monitorPick[data.key] != m.uuid { state.monitorPick[data.key] = m.uuid; state.hover = nil }
+        })
     }
 
     /// The hovered tile in full; with nothing hovered, the monitor's first difference.
@@ -1467,6 +1531,22 @@ struct PanelZone: View {
         .padding(.horizontal, 8)
         .frame(height: 22)
         .overlay(Rectangle().strokeBorder(th.s, lineWidth: 1))
+    }
+}
+
+/// The neon look's monitor tab under a dragged tile (docs/app.md, "Przeciąganie kafelków").
+struct MonitorTabDrop: DropDelegate {
+    let model: Model
+    let display: String
+    let tiles: [PanelTile]
+    let open: () -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { model.dragState.drag != nil }
+    func dropEntered(info: DropInfo) { open() }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        model.drop(on: display, left: tiles.map(\.space), right: [])
+        return true
     }
 }
 
@@ -1678,11 +1758,12 @@ struct PanelWindowPlan: View {
                                                    width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * g.size.height)) }
                 ForEach(Array(tile.windows.prefix(8).enumerated().reversed()), id: \.offset) { i, t in
                     let r = rect(t.now ?? t.window.frame)
-                    let dash: [CGFloat] = switch t.state { case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
+                    let dash: [CGFloat] = switch t.state { case _ where t.minimized: [3, 2]; case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
                     ZStack(alignment: .topLeading) {
                         Rectangle().fill(t.state == .unsaved ? th.w.opacity(0.25) : .black)
                         Rectangle().strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1, dash: dash))
                     }
+                    .opacity(t.minimized ? 0.55 : 1)
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }

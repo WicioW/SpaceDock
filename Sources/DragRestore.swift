@@ -413,6 +413,40 @@ func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int, fallback
     return true
 }
 
+/// Destroys Space `space`. Private `SLSBridgedSpaceDestroyOperation` (`-initWithSpaceID:`, found
+/// 2026-12-14, same WMBridge family as `bridgedMoveSpace`). Not used by the app until test P13
+/// shows Mission Control's bar follows (an empty desktop gone from the bar, no ghost thumbnail):
+/// test `spdestroy <ID>`. Asynchronous.
+func bridgedDestroySpace(_ space: Int) -> Bool {
+    _ = NSApplication.shared
+    guard let cls = NSClassFromString("SLSBridgedSpaceDestroyOperation") as? NSObject.Type else { return false }
+    let initSel = NSSelectorFromString("initWithSpaceID:")
+    typealias Init = @convention(c) (AnyObject, Selector, UInt64) -> AnyObject?
+    guard let initImp = class_getMethodImplementation(cls, initSel),
+          let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+          let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, UInt64(space)) else { return false }
+    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    typealias Perform = @convention(c) (AnyObject, Selector) -> Void
+    guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
+    unsafeBitCast(imp, to: Perform.self)(op, sel)
+    return true
+}
+
+/// `spdestroy <ID>`: test P13. Only an empty desktop that is not its display's last.
+func spdestroyCommand(_ args: [String]) {
+    let displays = liveDisplays()
+    guard let id = args.first.flatMap(Int.init), let d = displays.first(where: { $0.spaces.contains { $0.id == id } }),
+          let sp = d.spaces.first(where: { $0.id == id }), !sp.isFullScreen, !sp.isSplitView,
+          d.spaces.filter({ !$0.isFullScreen && !$0.isSplitView }).count > 1,
+          !liveDesktopWindows(displays, titles: false, minimized: .include).contains(where: { $0.space == id }) else {
+        print("spdestroy <ID pustego biurka, nie ostatniego na monitorze>"); return
+    }
+    let t0 = Date()
+    let sent = bridgedDestroySpace(id)
+    let gone = sent && waitUntil(timeout: 2) { !liveBars().values.contains { $0.contains(id) } }
+    print("wysłane: \(sent), zniknęło z paska: \(gone)", String(format: "(%.2f s)", Date().timeIntervalSince(t0)))
+}
+
 /// Puts ordinary windows on Space `space` (a desktop, also on another display). Private
 /// `SLSBridgedMoveWindowsToManagedSpaceOperation` (`-initWithWindows:spaceID:`), the same WMBridge
 /// family as `bridgedMoveSpace` (docs/experiments.md, P10). Asynchronous.
@@ -583,6 +617,30 @@ func restoreBridge() -> Bool {
     }
     let ok = liveBars().allSatisfy { target[$0.key] == $0.value }
     print(String(format: "%@ w %.2f s", ok ? "Gotowe" : "Nie wszystko na miejscu", Date().timeIntervalSince(t0)))
+    return ok
+}
+
+/// A tile dropped between other tiles of a display (drag in the window, TODO.md): the final 0-based
+/// place on that display's `bar` (the bar now, `moving` maybe on it) for Space `moving`. Right after
+/// the nearest tile on the left whose Space stands on this bar, else right before the nearest one
+/// on the right, else first (nothing on the left) or last. `left` / `right`: the tiles' Spaces
+/// (nil: nothing on the bar behind it, a red tile), in tile order.
+func dropIndex(bar: [Int], moving: Int, left: [Int?], right: [Int?]) -> Int {
+    let b = bar.filter { $0 != moving }
+    if let a = left.reversed().compactMap({ $0 }).first(where: b.contains), let i = b.firstIndex(of: a) { return i + 1 }
+    if let c = right.compactMap({ $0 }).first(where: b.contains), let i = b.firstIndex(of: c) { return i }
+    return left.isEmpty ? 0 : b.count
+}
+
+/// Moves Space `id` to display `d` between those tiles, like Mission Control: the direct method
+/// only (no Mission Control, no Karabiner, no full-screen round trip). True once the bar shows it.
+func dropSpace(_ id: Int, on d: String, left: [Int?], right: [Int?]) -> Bool {
+    let bar = liveBars()[d] ?? []
+    let i = dropIndex(bar: bar, moving: id, left: left, right: right)
+    if bar.firstIndex(of: id) == i { return true }
+    let t0 = Date()
+    let ok = bridgedMoveSpace(id, toDisplay: d, index: i) && waitUntil(timeout: 2) { liveBars()[d]?.firstIndex(of: id) == i }
+    log(String(format: "Przeciągnięcie: przestrzeń %d → monitor %@, miejsce %d: %@ (%.2f s)", id, String(d.prefix(4)), i + 1, ok ? "gotowe" : "nie wyszło", Date().timeIntervalSince(t0)))
     return ok
 }
 

@@ -5,6 +5,9 @@ import AppKit
 // `--auto-save` also saves order changes by itself (docs/experiments.md P7), with guards so it
 // never saves the mess macOS makes right after a monitor change or during our own restore.
 
+/// Display sets where adding missing desktops failed this run (see `restoreNow`).
+var desktopsAddFailed: Set<String> = []
+
 func log(_ s: String) {
     let f = DateFormatter()
     f.dateFormat = "HH:mm:ss"
@@ -68,8 +71,16 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
     // goes away): added first, so the Spaces and windows have their places (macOS 26+ setting).
     if desktopWindowsSupported, UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true,
        let saved = loadAll()[key], case let missing = missingDesktops(saved), !missing.isEmpty {
-        log("Brakuje biurek: \(missing.values.reduce(0, +)), dodaję")
-        addDesktops(missing)
+        // Once per set and run: a failed add is not tried at every restore (each try used to leave
+        // a desktop on the wrong monitor, 2026-12-14).
+        log("Brakuje biurek: \(missing.values.reduce(0, +))")
+        let still = borrowDesktops(missing, saved: saved)
+        if !still.isEmpty, desktopsAddFailed.contains(key) {
+            log("Dodawanie biurek nie udało się wcześniej, pomijam (\(still.values.reduce(0, +)))")
+        } else if !still.isEmpty {
+            log("Dodaję biurka: \(still.values.reduce(0, +))")
+            if !addDesktops(still) { desktopsAddFailed.insert(key) }
+        }
     }
     // Method from the app's settings: "bridge" (default, P9: SkyLight WMBridge), "drag"
     // (Mission Control, Karabiner's virtual mouse) or "fullscreen" (P8, no Karabiner).

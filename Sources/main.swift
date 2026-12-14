@@ -913,6 +913,13 @@ func selftest() {
     // A saved Space standing on the other display: elsewhere at its saved place, a guest where it is.
     let cross = layoutDiff(saved: ["L": [en("A")], "R": [en("B")]], live: ["L": [sp(1, "B")], "R": [sp(2, "A")]]) { en($0.bundle) }
     precondition(cross["L"]!.map(\.mark) == [.guest("R"), .elsewhere("R")] && cross["R"]!.map(\.mark) == [.guest("L"), .elsewhere("L")])
+    // a dropped tile: after the nearest tile on the left standing on this bar, else before the right one
+    precondition(dropIndex(bar: [1, 2, 3], moving: 3, left: [1], right: [2, 3]) == 1)        // 3 between 1 and 2
+    precondition(dropIndex(bar: [1, 2, 3], moving: 1, left: [1, 2, 3], right: []) == 2)      // 1 to the end
+    precondition(dropIndex(bar: [1, 2, 3], moving: 2, left: [], right: [1, 2, 3]) == 0)      // 2 first
+    precondition(dropIndex(bar: [1, 2], moving: 9, left: [1, nil], right: [nil, 2]) == 1)    // from another display; red tiles skipped
+    precondition(dropIndex(bar: [1, 2], moving: 9, left: [nil, 7], right: [2]) == 1)         // 7 stands elsewhere: before 2
+    precondition(dropIndex(bar: [1, 2], moving: 9, left: [nil], right: [nil]) == 2)          // no anchor: last
     // after a restart window numbers are reused: B's old number now on an A window must not win
     precondition(tl(["L": [sp(10, "A", 93), sp(11, "B", 7)]], ["L": [en("B", 93), en("A", 1)]]) == ["L": [11, 10]])
     // drag check: placed right after `after` (or first); aim error from what really moved
@@ -968,12 +975,30 @@ func selftest() {
     assert(flights == 0)
     egg.tap { flights += 1 }
     assert(flights == 1 && egg.flightStart != nil)
-    // "moved": rank among the saved Spaces on the bar, so gaps from unsaved or missing ones do not count
-    let moved = { (l: [(Int, Int)]) in outOfOrder(l).map { "\($0.0)>\($0.1)" } }
-    assert(moved([(0, 0), (1, 2), (2, 3)]).isEmpty)                // unsaved Space at place 1
-    assert(moved([(0, 0), (2, 1)]).isEmpty)                        // saved Space 1 missing
-    assert(moved([(0, 1), (1, 0)]) == ["0>2", "1>1"])              // swap marks both
-    assert(moved([(0, 2), (1, 0), (2, 1)]) == ["0>3", "1>1", "2>2"]) // first one went last
+    // "moved": the fewest Spaces that explain the bar; gaps from unsaved or missing ones do not count
+    assert(outOfOrder([(0, 0), (1, 2), (2, 3)]).isEmpty)           // unsaved Space at place 1
+    assert(outOfOrder([(0, 0), (2, 1)]).isEmpty)                   // saved Space 1 missing
+    assert(outOfOrder([(0, 1), (1, 0)]).count == 1)                // swap: one of the two
+    assert(outOfOrder([(0, 2), (1, 0), (2, 1)]) == [0])            // first one went last: only it
+    assert(outOfOrder((0..<9).map { ($0, [0, 1, 3, 4, 5, 6, 7, 8, 2][$0]) }) == [8])   // last one dragged to place 3 (T: 2026-12-14)
+    // tiles in bar order; one off the bar (missing, on another monitor) behind its saved neighbor
+    assert(liveOrder(spaces: [1, 2, 3], bar: [3, 1, 2]) == [2, 0, 1])
+    assert(liveOrder(spaces: [1, nil, 2], bar: [2, 1]) == [2, 0, 1])          // missing follows Space 1
+    assert(liveOrder(spaces: [nil, 1, 2], bar: [2, 1]) == [0, 2, 1])          // missing first stays first
+    assert(liveOrder(spaces: [1, 9, 2], bar: [1, 2]) == [0, 1, 2])            // 9 stands on another bar
+    // dragging: the place from the frames before the drag (2 × 2 grid, 100 × 80 tiles, 8 apart)
+    let grid = [CGRect(x: 0, y: 0, width: 100, height: 80), CGRect(x: 108, y: 0, width: 100, height: 80),
+                CGRect(x: 0, y: 88, width: 100, height: 80), CGRect(x: 108, y: 88, width: 100, height: 80)]
+    assert(dropPlace(CGPoint(x: 150, y: 120), frames: grid, own: true) == 3)
+    assert(dropPlace(CGPoint(x: 104, y: 40), frames: grid, own: true) == 0)    // in the gap: nearest, left wins a tie
+    assert(dropPlace(CGPoint(x: 400, y: 300), frames: grid, own: true) == 3)   // past the end: last place
+    assert(dropPlace(CGPoint(x: 190, y: 120), frames: grid, own: false) == 4)  // other monitor: right half = after
+    assert(dropPlace(CGPoint(x: 10, y: 10), frames: grid, own: false) == 0)
+    assert(dropPlace(.zero, frames: [], own: false) == 0)
+    assert(dragOrder(count: 4, from: 3, to: 1) == [0, 3, 1, 2])
+    assert(dragOrder(count: 4, from: 0, to: 3) == [1, 2, 3, 0])
+    assert(dragOrder(count: 3, from: nil, to: 3) == [0, 1, 2, -1])           // from another monitor, at the end
+    assert(dragOrder(count: 3, from: 1, to: nil) == [0, 1, 2])               // pointer elsewhere: as it was
     // stored shortcut
     assert(Hotkeys.parse("1 4352 ⌃⌥⌘S")! == (1, 4352, "⌃⌥⌘S"))
     assert(Hotkeys.parse("49 256 ⌘Space")?.label == "⌘Space")
@@ -1132,6 +1157,7 @@ switch CommandLine.arguments.dropFirst().first.flatMap({ $0.hasPrefix("-") ? nil
 case "app": runApp()
 case "list": list()
 case "spmove": spmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
+case "spdestroy": spdestroyCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "restore-windows": if let saved = loadAll()[profileKey()] { restoreDesktopWindows(saved) } else { print("Brak zapisu dla tych monitorów.") }
 case "winmove": winmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "spgo": spgoCommand(Array(CommandLine.arguments.dropFirst(2)))

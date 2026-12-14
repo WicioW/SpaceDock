@@ -95,7 +95,7 @@
 "Zwykły" = "标准";
 "Neon" = "霓虹";
 "Motyw" = "主题";
-"Przestawione" = "已移动";
+"Przestawione z %lld" = "从 %lld 移来";
 
 /* First steps (nothing saved yet) */
 "Pierwsze kroki" = "入门步骤";
@@ -344,3 +344,20 @@
 /* The sidebar's fold arrow of a display set (VoiceOver) */
 "Zwiń" = "折叠";
 "Rozwiń" = "展开";
+
+/* Dragging tiles */
+"Przesuwać można tylko układ, który jest na ekranie" = "只能重新排列屏幕上的布局";
+"Przeciąganie przestrzeni wymaga macOS 26 lub nowszego" = "拖动空间需要 macOS 26 或更高版本";
+"Tej przestrzeni nie udało się tam przesunąć" = "无法把此空间移到那里";
+"Przesuń w lewo" = "向左移";
+"Przesuń w prawo" = "向右移";
+"Otwórz apkę, żeby ją przesunąć" = "打开应用后才能移动它";
+
+/* Closing desktops */
+"Zamknij puste biurko" = "关闭空桌面";
+"Tego biurka nie udało się zamknąć" = "无法关闭这个桌面";
+"Na tym biurku są okna, także zminimalizowane: nie zamykam go" = "这个桌面上有窗口（包括最小化的）：不关闭";
+
+/* Minimized windows on desktop tiles */
+"Zminimalizowane" = "已最小化";
+"zminimalizowane: %lld" = "已最小化：%lld";

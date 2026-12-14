@@ -95,7 +95,7 @@
 "Zwykły" = "Normal";
 "Neon" = "Neón";
 "Motyw" = "Tema";
-"Przestawione" = "Movida";
+"Przestawione z %lld" = "Movida desde %lld";
 
 /* First steps (nothing saved yet) */
 "Pierwsze kroki" = "Primeros pasos";
@@ -344,3 +344,20 @@
 /* The sidebar's fold arrow of a display set (VoiceOver) */
 "Zwiń" = "Contraer";
 "Rozwiń" = "Expandir";
+
+/* Dragging tiles */
+"Przesuwać można tylko układ, który jest na ekranie" = "Solo se puede reordenar el diseño que está en pantalla";
+"Przeciąganie przestrzeni wymaga macOS 26 lub nowszego" = "Arrastrar espacios requiere macOS 26 o posterior";
+"Tej przestrzeni nie udało się tam przesunąć" = "No se pudo mover este espacio ahí";
+"Przesuń w lewo" = "Mover a la izquierda";
+"Przesuń w prawo" = "Mover a la derecha";
+"Otwórz apkę, żeby ją przesunąć" = "Abre la app para moverla";
+
+/* Closing desktops */
+"Zamknij puste biurko" = "Cerrar escritorio vacío";
+"Tego biurka nie udało się zamknąć" = "No se pudo cerrar este escritorio";
+"Na tym biurku są okna, także zminimalizowane: nie zamykam go" = "Hay ventanas en este escritorio, también minimizadas: no lo cierro";
+
+/* Minimized windows on desktop tiles */
+"Zminimalizowane" = "Minimizada";
+"zminimalizowane: %lld" = "minimizadas: %lld";

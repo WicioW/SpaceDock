@@ -1753,22 +1753,27 @@ struct PanelWindowPlan: View {
 
     private var plan: some View {
         GeometryReader { g in
+            // Minimized windows in a Dock strip along the bottom, numbered like the legend (design A,
+            // 2026-12-14): drawn at their last place they covered the open windows.
+            let listed = Array(tile.windows.prefix(8).enumerated())
+            let shown = listed.filter { !$0.element.minimized }, docked = listed.filter(\.element.minimized)
+            let dock: CGFloat = docked.isEmpty ? 0 : 16
+            let h = g.size.height - dock
             ZStack(alignment: .topLeading) {
-                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
-                                                   width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * g.size.height)) }
-                ForEach(Array(tile.windows.prefix(8).enumerated().reversed()), id: \.offset) { i, t in
+                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * h,
+                                                   width: max(10, min(1, f.width) * g.size.width), height: max(9, min(1, f.height) * h)) }
+                ForEach(shown.reversed(), id: \.offset) { i, t in
                     let r = rect(t.now ?? t.window.frame)
-                    let dash: [CGFloat] = switch t.state { case _ where t.minimized: [3, 2]; case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
+                    let dash: [CGFloat] = switch t.state { case .elsewhere, .missing: [3, 2]; case .guest: [1, 2]; default: [] }
                     ZStack(alignment: .topLeading) {
                         Rectangle().fill(t.state == .unsaved ? th.w.opacity(0.25) : .black)
                         Rectangle().strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1, dash: dash))
                     }
-                    .opacity(t.minimized ? 0.55 : 1)
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }
                 // A moved window's saved place (design WH 2): a thin dashed outline over the windows.
-                ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { _, t in
+                ForEach(shown, id: \.offset) { _, t in
                     if t.now != nil {
                         let r = rect(t.window.frame)
                         Rectangle().strokeBorder(color(t.state).opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
@@ -1776,11 +1781,26 @@ struct PanelWindowPlan: View {
                     }
                 }
                 // Numbers over all windows, in the middle of each: a window behind keeps its number in sight.
-                let spots = Self.numberSpots(tile.windows.prefix(8).map { $0.now ?? $0.window.frame }, in: g.size)
-                ForEach(Array(tile.windows.prefix(8).enumerated()), id: \.offset) { i, t in
-                    Text(verbatim: "\(i + 1)").font(PanelFont.mono(11, .bold)).foregroundStyle(color(t.state))
+                let spots = Self.numberSpots(shown.map { $0.element.now ?? $0.element.window.frame }, in: CGSize(width: g.size.width, height: h))
+                ForEach(Array(shown.enumerated()), id: \.offset) { k, w in
+                    Text(verbatim: "\(w.offset + 1)").font(PanelFont.mono(11, .bold)).foregroundStyle(color(w.element.state))
                         .padding(.horizontal, 2).background(Color.black)
-                        .position(spots[i])
+                        .position(spots[k])
+                }
+                if !docked.isEmpty {
+                    HStack(spacing: 3) {
+                        Spacer(minLength: 0)
+                        Rectangle().fill(th.s).frame(width: 1, height: 10).padding(.trailing, 2)
+                        ForEach(docked, id: \.offset) { i, t in
+                            Text(verbatim: "\(i + 1)").font(PanelFont.mono(9, .bold)).foregroundStyle(color(t.state))
+                                .frame(width: 16, height: 11)
+                                .overlay(Rectangle().strokeBorder(color(t.state), lineWidth: 1))
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(width: g.size.width, height: dock)
+                    .overlay(alignment: .top) { Rectangle().fill(th.s.opacity(0.6)).frame(height: 1) }
+                    .offset(y: h)
                 }
             }
         }

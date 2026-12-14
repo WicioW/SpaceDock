@@ -393,9 +393,11 @@ na 30 s, bo `activationPolicy` pyta LaunchServices przez XPC: ~0,8% CPU zamiast 
 zmienia się dopiero, gdy dwa kolejne odczyty się zgadzają (zmianę widać po ~0,5–1 s): w trakcie
 animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają. Od 2026-12-14
 odczyt bierze też okna zminimalizowane i ukrytych apek (oznaczone, `minimized: .include`;
-`isOrderedIn` i tak był czytany dla każdego okna): na mapie biurka są przerywane i przygaszone, w
-miejscu z zapisu, pod kafelkiem „zminimalizowane: N”, i nie liczą się jako różnica (wcześniej
-były czerwonym „brak”). Biurko z samymi zminimalizowanymi oknami wyglądało na puste i miało ✕.
+`isOrderedIn` i tak był czytany dla każdego okna): na mapie biurka siedzą w pasku Docka na dole
+mapy, za kreską, małe prostokąty (do 3, dalej „+N”; w neonie z numerami jak w legendzie), pod
+kafelkiem „zminimalizowane: N”, i nie liczą się jako różnica (wcześniej były czerwonym „brak”).
+Pierwsza wersja rysowała je przerywane w ostatnim miejscu i zasłaniały otwarte okna (wariant A z
+trzech: pasek Docka; B rząd miniaturek pod mapą, C plakietka z licznikiem). Biurko z samymi zminimalizowanymi oknami wyglądało na puste i miało ✕.
 Biurko spoza zapisu też pokazuje swoje okna (wcześniej mapę miały tylko biurka z zapisu).
 Ustawienie „Okna na biurkach” (`restoreWindows`, domyślnie włączone), wyłączone bez macOS 26.
 

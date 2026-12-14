@@ -404,10 +404,10 @@ final class Model: ObservableObject {
     func demo(_ file: String) {
         /// A window now unlike its save (design pictures of the window states): `gone` closed,
         /// `display` + `desk` (place on that display's bar) another desktop, `frame` another
-        /// place; a window not in the save also needs `app` and `bundleID`.
+        /// place, `minimized`; a window not in the save also needs `app` and `bundleID`.
         struct Change: Decodable {
             let window: CGWindowID
-            var gone: Bool?, display: String?, desk: Int?, frame: CGRect?, app: String?, bundleID: String?
+            var gone: Bool?, display: String?, desk: Int?, frame: CGRect?, app: String?, bundleID: String?, minimized: Bool?
         }
         struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo]; var windows: [Change]? }
         guard let d = try? JSONDecoder().decode(Demo.self, from: Data(contentsOf: URL(fileURLWithPath: file))) else { return }
@@ -439,7 +439,7 @@ final class Model: ObservableObject {
             guard let disp = c.display ?? w?.display, let b = base[disp] else { continue }
             windows.insert(LiveWindow(id: c.window, pid: 0, bundleID: c.bundleID ?? w?.bundleID ?? "", app: c.app ?? w?.app ?? "", title: w?.title ?? "",
                                       space: c.desk.map { b + $0 } ?? w?.space ?? b + 1, display: disp,
-                                      bounds: c.frame.map(bounds) ?? w?.bounds ?? .zero), at: 0)
+                                      bounds: c.frame.map(bounds) ?? w?.bounds ?? .zero, minimized: c.minimized ?? false), at: 0)
         }
         liveWindows = windows
     }
@@ -2022,7 +2022,9 @@ extension SpaceTile {
 
 /// A desktop's windows drawn where they stand on its screen, with small app icons (TODO.md,
 /// Q8): the four front ones, back to front, outlined in their state's color, a window that is not
-/// there dashed. Both looks; the colors and the fill come from the look.
+/// there dashed. Minimized (and hidden) windows have no place on screen: they sit in a Dock strip
+/// along the bottom, after a separator, like on the right of the real Dock (design A, 2026-12-14;
+/// drawn at their last place they covered the open windows). Both looks; colors and fill from the look.
 struct WindowMap: View {
     let windows: [WindowTile]
     let color: (WindowState) -> Color
@@ -2030,31 +2032,50 @@ struct WindowMap: View {
 
     var body: some View {
         GeometryReader { g in
+            let shown = windows.filter { !$0.minimized }, docked = windows.filter(\.minimized)
+            let dock: CGFloat = docked.isEmpty ? 0 : 9
+            let h = g.size.height - dock
             ZStack(alignment: .topLeading) {
-                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * g.size.height,
-                                                   width: max(6, min(1, f.width) * g.size.width), height: max(5, min(1, f.height) * g.size.height)) }
-                ForEach(Array(windows.prefix(4).enumerated().reversed()), id: \.offset) { _, t in
+                let rect = { (f: CGRect) in CGRect(x: max(0, f.minX) * g.size.width, y: max(0, f.minY) * h,
+                                                   width: max(6, min(1, f.width) * g.size.width), height: max(5, min(1, f.height) * h)) }
+                ForEach(Array(shown.prefix(4).enumerated().reversed()), id: \.offset) { _, t in
                     let r = rect(t.now ?? t.window.frame)
                     ZStack {
                         RoundedRectangle(cornerRadius: 2).fill(fill)
                         RoundedRectangle(cornerRadius: 2)
-                            .strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1.2, dash: t.state == .missing || t.minimized ? [3, 2] : []))
+                            .strokeBorder(color(t.state), style: StrokeStyle(lineWidth: 1.2, dash: t.state == .missing ? [3, 2] : []))
                         if r.width >= 16, r.height >= 14 {
                             Image(nsImage: appIcon(t.window.bundleID)).resizable().frame(width: 12, height: 12)
                                 .opacity(t.state == .missing ? 0.5 : 1)
                         }
                     }
-                    .opacity(t.minimized ? 0.55 : 1)   // minimized or hidden: dimmed at its last place
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 }
                 // A moved window's saved place: a dashed outline over the windows.
-                ForEach(Array(windows.prefix(4).enumerated()), id: \.offset) { _, t in
+                ForEach(Array(shown.prefix(4).enumerated()), id: \.offset) { _, t in
                     if t.now != nil {
                         let r = rect(t.window.frame)
                         RoundedRectangle(cornerRadius: 2).strokeBorder(color(t.state).opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                             .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                     }
+                }
+                if !docked.isEmpty {
+                    HStack(spacing: 2) {
+                        Spacer(minLength: 0)
+                        Rectangle().fill(.secondary).frame(width: 1, height: 5).padding(.trailing, 1)
+                        ForEach(Array(docked.prefix(3).enumerated()), id: \.offset) { _, t in
+                            RoundedRectangle(cornerRadius: 1).fill(fill)
+                                .overlay(RoundedRectangle(cornerRadius: 1).strokeBorder(color(t.state), lineWidth: 1))
+                                .frame(width: 9, height: 6)
+                        }
+                        if docked.count > 3 { Text(verbatim: "+\(docked.count - 3)").font(.system(size: 7, weight: .semibold)).foregroundStyle(.secondary) }
+                    }
+                    .padding(.horizontal, 3)
+                    .frame(width: g.size.width, height: dock)
+                    .background(Rectangle().fill(.secondary.opacity(0.15)))
+                    .overlay(alignment: .top) { Rectangle().fill(.secondary.opacity(0.5)).frame(height: 1) }
+                    .offset(y: h)
                 }
             }
         }

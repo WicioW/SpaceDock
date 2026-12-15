@@ -148,10 +148,29 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   w Mission Control. Próba „nowe biurko na docelowym + okna + zamknięcie starego” (`dropDesktop`,
   2026-12-14) dawała tę samą liczbę biurek, a na dwóch monitorach nie działała: Mission Control
   nie podawał „+” (`mc.spaces.add`) w 2 s; wycofana. Nadmiarowe puste biurka zamyka ✕.
+- **Minimalizacja apki pełnoekranowej (–)** (2026-12-15): kafelek apki pełnoekranowej pod kursorem
+  ma w rogu żółty przycisk minimalizacji. Okno wychodzi z pełnego ekranu i się minimalizuje
+  (`minimizeWindow`, jak AltTab: AX ignoruje minimalizację w czasie animacji wyjścia, więc ustawiana
+  do skutku, do 3 s); nic się nie zamyka. Okien na mapie biurka nie ruszamy (za mało miejsca na
+  przycisk). Zamykanie zamiast minimalizacji odrzucone: jedyna droga dla jednego okna to naciśnięcie
+  czerwonej kropki przez Dostępność, a `terminate()` zamyka całą apkę ze wszystkimi oknami.
+  Nie w podglądzie innego układu; VoiceOver: akcja „Zminimalizuj okno: X”. Neon: pod kursorem koniec
+  paska apki to segment z „–” (lustro ↗ na czerwonym pasku, `openSegment(minus:)`).
+- **Przywróć wszystkie** (2026-12-15): więcej niż jedna czerwona apka (zamknięta albo zminimalizowana,
+  `PanelData.redApps`, wszystkie monitory) → czerwony przycisk „↗ Przywróć wszystkie (N)” pod
+  monitorami po prawej; w neonie czerwony pasek „↗ PRZYWRÓĆ / WSZYSTKIE · N” za ostatnim kafelkiem
+  (`PanelRestoreAll`, `DragGrid.trailing`, nie do przeciągania). Robi to samo co „Przywróć z
+  brakującymi”. Render: pole `notFullScreen` w pliku `-shotDemo` (bundle ID apek bez pełnego ekranu).
+- **Zamykanie biurka (✕)** (2026-12-15): od razu przez SkyLight (`bridgedDestroySpace`, P13, 0,09 s),
+  Mission Control tylko jako zapas, gdy biurko nie zniknie w 2 s.
+- **Dodawanie biurka** (2026-12-15): też od razu przez SkyLight (`addDesktopsDirect`, P14, ~0,1 s):
+  nowe biurko na końcu paska monitora; każde sprawdzane, nieudane usuwane. „+” w Mission Control
+  tylko dla tego, czego Direct nie dodał (na dwóch monitorach Mission Control otwierał się na tym
+  drugim, a pierwszy „+” dodawał biurko tam).
 - **Biurka przy przywracaniu i ✕** (2026-12-14): brakujące biurko monitora najpierw bierze się z
   innego monitora: puste biurko ponad to, co zapis trzyma na tamtym monitorze, przejeżdża
   Bezpośrednio (`borrowDesktops`, bez Mission Control; monitor nigdy nie oddaje ostatniego).
-  Dopiero brakujące dalej dodaje „+” (`addDesktops`). Który „+” należy do którego monitora, nie
+  Dopiero brakujące dalej dodaje `addDesktops` (SkyLight, zapasowo „+”). Który „+” należy do którego monitora, nie
   wynika pewnie z ramki AX: na dwóch monitorach „+” dodawał biurko na złym, przy każdym
   przywróceniu od nowa (z jednego biurka zrobiło się pięć). Teraz każde naciśnięcie jest
   sprawdzane: biurko, które wyrosło na innym monitorze, od razu się zamyka i idzie następny „+”;
@@ -397,12 +416,13 @@ Stare zapisy nie mają listy i działają jak dawniej.
 Przywracanie (`restoreDesktopWindows`, po ułożeniu przestrzeni, każdą metodą): dopasowanie jak dla
 pełnego ekranu (numer okna, potem apka + tytuł, potem apka; tytuły szukane tylko, gdy numer nie
 pasuje), k-te zapisane biurko monitora = k-te z biurek z zapisu na pasku (`desktopTargets`; przy
-za małej liczbie biurek ostatnie; zanim do tego dojdzie, brakujące biurka dodaje Mission Control:
-otwiera się na chwilę, a „+” paska danego monitora jest naciskany przez Dostępność, `addDesktops`,
-test `mcadd`; SkyLight nie ma operacji dodającej biurko do paska), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
+za małej liczbie biurek ostatnie; zanim do tego dojdzie, brakujące biurka dodaje `addDesktops`:
+SkyLight (P14), zapasowo Mission Control z „+” paska monitora naciskanym przez Dostępność, test
+`mcadd`), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
 (P10, ~80 ms, bez SIP), potem pozycja i rozmiar przez Dostępność (pozycja, rozmiar, pozycja),
 potem kolejność nakładania (`AXRaise`, tylko na widocznych biurkach). Okna z zapisu, które są
-zminimalizowane, najpierw się rozwijają: na macOS 27 zminimalizowane okno dalej należy do swojego
+zminimalizowane, najpierw się rozwijają (po ↗ na czerwonym kafelku tylko okna tej jednej apki,
+2026-12-15): na macOS 27 zminimalizowane okno dalej należy do swojego
 biurka i ma ostatnią ramkę na liście okien; odróżnia je `SLSWindowIsOrderedIn` (bez Dostępności,
 zapis i odczyt co 0,5 s je pomijają), a Dostępność jest potrzebna tylko dla okien do rozwinięcia
 albo przestawienia. Tak samo wyglądają okna apki ukrytej (⌘H): taka apka jest odkrywana w całości
@@ -441,7 +461,10 @@ nad kafelkiem albo wyrównany do prawej, gdy się nie mieści); przy znaku drugi
 ponad 5 % ekranu od zapisanej ramki (żółte, liczy się do „inny niż zapis”); brak (czerwone,
 przerywane, też się liczy); nowe spoza zapisu (niebieskie, nie liczy się). Podwójny klik w kafelek biurka przechodzi tam od razu: biurko z oknami przez aktywację okna z
 przodu, puste przez małe przezroczyste okienko SpaceDock przeniesione na nie na czas pobytu
-(`jumpThroughHelperWindow`, P11); Ctrl+strzałka tylko w razie niepowodzenia. Testy:
+(`jumpThroughHelperWindow`, P11); Ctrl+strzałka tylko w razie niepowodzenia. Na dwóch monitorach
+(2026-12-15): okienko powstaje na monitorze biurka (na innym skok nie wychodził), apka nie
+przechodzi wtedy w tryb samej ikony (`.accessory` oddawało fokus i ostatnia apka zabierała ekran),
+a obserwator zmian biurka startuje dopiero po wylądowaniu. Testy:
 `spaces-layout list` (okna pod biurkami), `winmove`, `restore-windows`, `spgo`; render `panel-shot …
 -shotOpenDesktop "<monitor>#<kafelek>,…"`, okna demo w `tools/readme/demo-sets.json` („Work”);
 okna w innych stanach: pole `windows` w pliku `-shotDemo` (`[{"window": 2202, "frame":

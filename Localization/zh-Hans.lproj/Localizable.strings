@@ -380,3 +380,8 @@
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "在桌面示意图中，它们位于底部的程序坞条中，不再遮住打开的窗口。未保存的桌面也会显示其窗口。";
 "włączone" = "已开启";
 "wyłączone" = "已关闭";
+"Zminimalizuj okno: %@" = "最小化窗口：%@";
+"Tego okna nie udało się zminimalizować" = "无法最小化这个窗口";
+"Przywróć wszystkie (%lld)" = "全部恢复（%lld）";
+"Wszystkie" = "全部";
+"Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "打开存档中已关闭的应用并设为全屏，然后排列空间（同“恢复（含缺失的应用）”）";

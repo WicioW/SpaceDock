@@ -380,3 +380,8 @@
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "On the desktop map they sit in a Dock strip at the bottom and no longer cover open windows. A desktop outside the save shows its windows too.";
 "włączone" = "on";
 "wyłączone" = "off";
+"Zminimalizuj okno: %@" = "Minimize window: %@";
+"Tego okna nie udało się zminimalizować" = "Couldn’t minimize this window";
+"Przywróć wszystkie (%lld)" = "Restore All (%lld)";
+"Wszystkie" = "All";
+"Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "Opens the closed apps from the save and puts them in full screen, then arranges the Spaces (like “Restore with Missing Apps”)";

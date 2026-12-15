@@ -447,6 +447,50 @@ func spdestroyCommand(_ args: [String]) {
     print("wysłane: \(sent), zniknęło z paska: \(gone)", String(format: "(%.2f s)", Date().timeIntervalSince(t0)))
 }
 
+/// Creates a Space. Private `SLSBridgedSpaceCreateOperation` (`-initWithOptions:values:`,
+/// synchronous: `performWithWMBridgeDelegate` returns a result with `spaceID`). P14: options 0 (and
+/// 2) make a desktop on a bar, 1 a Space outside any bar (Mission Control does not show it).
+func bridgedCreateSpace(options: UInt32 = 1, values: NSDictionary = [:]) -> Int? {
+    _ = NSApplication.shared
+    guard let cls = NSClassFromString("SLSBridgedSpaceCreateOperation") as? NSObject.Type else { return nil }
+    let initSel = NSSelectorFromString("initWithOptions:values:")
+    typealias Init = @convention(c) (AnyObject, Selector, UInt32, NSDictionary) -> AnyObject?
+    guard let initImp = class_getMethodImplementation(cls, initSel),
+          let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+          let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, options, values) else { return nil }
+    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    typealias Perform = @convention(c) (AnyObject, Selector) -> AnyObject?
+    guard let imp = class_getMethodImplementation(object_getClass(op), sel),
+          let result = unsafeBitCast(imp, to: Perform.self)(op, sel), result.responds(to: NSSelectorFromString("spaceID")) else { return nil }
+    let idSel = NSSelectorFromString("spaceID")
+    typealias Get = @convention(c) (AnyObject, Selector) -> UInt64
+    guard let getImp = class_getMethodImplementation(object_getClass(result), idSel) else { return nil }
+    let id = unsafeBitCast(getImp, to: Get.self)(result, idSel)
+    return id == 0 ? nil : Int(id)
+}
+
+/// `spcreate <UUID prefix> [options]`: test P14. A new Space, put at the end of that display's
+/// bar; one that does not land there as a desktop is destroyed again at once.
+func spcreateCommand(_ args: [String]) {
+    guard let prefix = args.first, let d = liveDisplays().first(where: { $0.uuid.hasPrefix(prefix) }) else {
+        print("spcreate <początek UUID monitora> [opcje]"); return
+    }
+    let before = Set(liveDisplays().flatMap(\.spaces).map(\.id)), bar = liveBars()[d.uuid] ?? []
+    let t0 = Date()
+    guard let id = bridgedCreateSpace(options: args.count > 1 ? UInt32(args[1]) ?? 1 : 1) else { print("tworzenie: brak ID"); return }
+    print(String(format: "utworzona przestrzeń %d (%.2f s), na pasku od razu: %@", id, Date().timeIntervalSince(t0),
+                 before.contains(id) ? "była wcześniej?!" : liveBars().values.contains { $0.contains(id) } ? "tak" : "nie"))
+    let sent = bridgedMoveSpace(id, toDisplay: d.uuid, index: bar.count)
+    let onBar = sent && waitUntil(timeout: 2) { liveBars()[d.uuid]?.contains(id) == true }
+    let desk = liveDisplays().first { $0.uuid == d.uuid }?.spaces.first { $0.id == id }
+    print(String(format: "na pasek %@: %@, biurko: %@ (%.2f s)", String(d.uuid.prefix(4)), onBar ? "tak" : "nie",
+                 desk.map { $0.isFullScreen ? "nie (pełny ekran?)" : "tak" } ?? "nie", Date().timeIntervalSince(t0)))
+    if !onBar || desk?.isFullScreen == true {
+        let gone = bridgedDestroySpace(id) && waitUntil(timeout: 2) { !liveBars().values.contains { $0.contains(id) } }
+        print("sprzątanie: usunięta \(id): \(gone)")
+    }
+}
+
 /// Puts ordinary windows on Space `space` (a desktop, also on another display). Private
 /// `SLSBridgedMoveWindowsToManagedSpaceOperation` (`-initWithWindows:spaceID:`), the same WMBridge
 /// family as `bridgedMoveSpace` (docs/experiments.md, P10). Asynchronous.
@@ -527,12 +571,13 @@ func winmoveCommand(_ args: [String]) {
 /// not exist yet. Saved full-screen entries without a live full-screen Space of that app get a
 /// window of the app put into full screen (on the saved display), one by one: macOS switches
 /// to each new Space and drops a request made meanwhile (T44). `restoreBridge` then places them.
-func enterMissingFullScreen(_ saved: Layout) {
+/// `only` (a red tile's ↗): just that app; others left out of full screen (minimized) stay so.
+func enterMissingFullScreen(_ saved: Layout, only: String? = nil) {
     let live = liveDisplays().flatMap(\.spaces).filter(\.isFullScreen)
     var have = Dictionary(grouping: live) { bundleID($0.pid) ?? "?" }.mapValues(\.count)
     var missing: [(entry: Entry, display: String)] = []
     for (d, entries) in saved.sorted(by: { $0.key < $1.key }) {
-        for e in entries where !e.isDesktop {
+        for e in entries where !e.isDesktop && (only == nil || e.bundleID == only) {
             if have[e.bundleID, default: 0] > 0 { have[e.bundleID]! -= 1 } else { missing.append((e, d)) }
         }
     }
@@ -602,10 +647,10 @@ func launchMissingApps(_ saved: Layout, only: String? = nil) -> Bool {
 }
 
 @discardableResult
-func restoreBridge() -> Bool {
+func restoreBridge(only: String? = nil) -> Bool {
     guard let saved = loadAll()[profileKey()] else { print("Brak zapisanego układu dla tych monitorów."); return false }
     let t0 = Date()   // "Gotowe w" counts the full-screen entries too
-    enterMissingFullScreen(saved)
+    enterMissingFullScreen(saved, only: only)
     let target = liveTarget(saved: saved, titles: liveTitles())
     if liveBars().allSatisfy({ target[$0.key] == $0.value }) { print("Już ułożone"); return true }
     for (d, ids) in target.sorted(by: { $0.key < $1.key }) {

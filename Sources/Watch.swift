@@ -60,7 +60,7 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
     defer {
         if profileKey() == key {
             // Ordinary windows on desktops (macOS 26+), once their Spaces stand in order.
-            if UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true, let saved = loadAll()[key] { restoreDesktopWindows(saved) }
+            if UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true, let saved = loadAll()[key] { restoreDesktopWindows(saved, only: only) }
             if UserDefaults.standard.string(forKey: "outsideApps") == "hide", let saved = loadAll()[key] { hideOutside(saved) }
             if !opened { returnTo(shown, front) }
         }
@@ -88,7 +88,7 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
     case "fullscreen": log("Metoda: pełny ekran"); slowRestoreStarts(); restore(fast: true); return
     case "bridge":
         log("Metoda: bezpośrednio (SkyLight)")
-        if restoreBridge() { return }
+        if restoreBridge(only: only) { return }
         // A macOS update may drop the private operation: then drag, and full screen after that.
         guard profileKey() == key else { log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return }
         log("Bezpośrednio nie dokończyło, próbuję przeciąganiem")

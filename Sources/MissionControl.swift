@@ -74,18 +74,44 @@ private func desktopIDs() -> [String: [Int]] {
     Dictionary(liveDisplays().map { ($0.uuid, $0.spaces.filter { !$0.isFullScreen && !$0.isSplitView }.map(\.id)) }, uniquingKeysWith: { a, _ in a })
 }
 
-/// Adds desktops at the end of displays' bars: `counts` = display UUID → how many. Mission Control
-/// opens for a moment and a "+" of a bar (`mc.spaces.add`) is pressed through Accessibility (no
-/// mouse); SkyLight has no operation that adds a desktop to the bar (`SpaceCreate` makes a Space
-/// outside it). TODO.md, "Okna na biurkach", Q5. Which "+" belongs to which display is not
+/// Adds desktops straight through SkyLight (P14, 2026-12-15): `SLSBridgedSpaceCreateOperation` with
+/// options 0 makes a desktop on a bar, `bridgedMoveSpace` puts it at the end of the display's bar,
+/// ~0.1 s, no Mission Control. Each one is checked; one that does not land as a desktop there is
+/// destroyed again. What is left is for Mission Control.
+private func addDesktopsDirect(_ counts: [String: Int]) -> [String: Int] {
+    var left = counts
+    for (uuid, n) in counts {
+        for _ in 0..<n {
+            guard let id = bridgedCreateSpace(options: 0) else { break }
+            let end = liveBars()[uuid]?.count ?? 0
+            let landed = bridgedMoveSpace(id, toDisplay: uuid, index: end) && waitUntil(timeout: 2) {
+                liveDisplays().first { $0.uuid == uuid }?.spaces.contains { $0.id == id && !$0.isFullScreen && !$0.isSplitView } == true
+            }
+            guard landed else {
+                _ = bridgedDestroySpace(id)
+                log("  ✗ biurko \(id) nie stanęło na monitorze \(uuid.prefix(4)) (Direct), usunięte")
+                break
+            }
+            log("  + biurko \(id) na monitorze \(uuid.prefix(4)) (Direct)")
+            left[uuid]! -= 1
+        }
+    }
+    return left.filter { $0.value > 0 }
+}
+
+/// Adds desktops at the end of displays' bars: `counts` = display UUID → how many. First straight
+/// through SkyLight (`addDesktopsDirect`); for the rest Mission Control opens for a moment and a "+"
+/// of a bar (`mc.spaces.add`) is pressed through Accessibility (no mouse). TODO.md, "Okna na
+/// biurkach", Q5. Which "+" belongs to which display is not
 /// trusted from its AX frame: on two monitors it added the desktops to the wrong one, again at
 /// every restore (2026-12-14, one desktop became five). So the button whose frame sits on the
 /// display goes first, and every press is checked: a desktop that appeared on another display is
 /// closed again at once and the next "+" is tried.
 @discardableResult
 func addDesktops(_ counts: [String: Int]) -> Bool {
-    let wanted = counts.filter { $0.value > 0 }
+    let wanted = addDesktopsDirect(counts.filter { $0.value > 0 })
     guard !wanted.isEmpty, AXIsProcessTrusted() else { return wanted.isEmpty }
+    log("  Direct nie dodał wszystkich biurek, dodaję w Mission Control")
     openMissionControl()
     defer { closeMissionControl() }
     var buttons: [AXUIElement] = []
@@ -140,10 +166,15 @@ func desktopClosable(_ id: Int) -> String? {
     return nil
 }
 
-/// Closes desktop `id` (opens Mission Control for a moment, see `removeDesktopInMissionControl`).
+/// Closes desktop `id`: at once through SkyLight (`bridgedDestroySpace`, P13: 0.09 s, no Mission
+/// Control); if that fails, in Mission Control for a moment (`removeDesktopInMissionControl`).
 @discardableResult
 func removeDesktop(_ id: Int) -> Bool {
     guard AXIsProcessTrusted(), desktopClosable(id) == nil else { return false }   // no Mission Control for a refusal
+    if bridgedDestroySpace(id), waitUntil(timeout: 2, { !liveBars().values.contains { $0.contains(id) } }) {
+        log("  − biurko \(id) zamknięte (Direct)"); return true
+    }
+    log("  Direct nie zamknął biurka \(id), zamykam w Mission Control")
     openMissionControl()
     defer { closeMissionControl() }
     return removeDesktopInMissionControl(id)

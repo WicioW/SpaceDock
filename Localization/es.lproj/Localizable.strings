@@ -380,3 +380,8 @@
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "En el mapa del escritorio están en una franja del Dock abajo y ya no tapan las ventanas abiertas. Un escritorio que no está guardado también muestra sus ventanas.";
 "włączone" = "activado";
 "wyłączone" = "desactivado";
+"Zminimalizuj okno: %@" = "Minimizar ventana: %@";
+"Tego okna nie udało się zminimalizować" = "No se pudo minimizar esta ventana";
+"Przywróć wszystkie (%lld)" = "Restaurar todas (%lld)";
+"Wszystkie" = "Todas";
+"Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "Abre las apps cerradas del guardado y las pone a pantalla completa; luego ordena los espacios (como “Restaurar con apps faltantes”)";

@@ -256,6 +256,21 @@ final class Model: ObservableObject {
         }
     }
 
+    /// The minimize button of a full-screen app's tile: its window leaves full screen and is
+    /// minimized (`minimizeWindow`); it then waits in the Dock, nothing is closed.
+    func minimizeFullScreen(_ id: CGWindowID) {
+        guard trusted else { NSSound.beep(); return }
+        DispatchQueue.global().async {
+            let pid = liveDisplays().flatMap(\.spaces).first { $0.windowID == id }?.pid
+            let ok = pid.map { minimizeWindow(pid: $0, id: id) } ?? false
+            log(ok ? "Minimalizuję okno \(id)" : "  ✗ okna \(id) nie udało się zminimalizować")
+            DispatchQueue.main.async {
+                self.refresh()
+                if !ok { self.flashDropNote("Tego okna nie udało się zminimalizować") }
+            }
+        }
+    }
+
     /// Where the window is, as numbers (1-based): set / layout / monitor from the left / Space on it.
     /// As deep as the selection goes: no monitor framed = set / layout.
     func pathNumbers() -> [Int] {
@@ -409,7 +424,8 @@ final class Model: ObservableObject {
             let window: CGWindowID
             var gone: Bool?, display: String?, desk: Int?, frame: CGRect?, app: String?, bundleID: String?, minimized: Bool?
         }
-        struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo]; var windows: [Change]? }
+        /// `notFullScreen`: bundle IDs of saved full-screen apps out of full screen (minimized, red tiles).
+        struct Demo: Decodable { let current: String; let screens: [String: ScreenInfo]; var windows: [Change]?; var notFullScreen: [String]? }
         guard let d = try? JSONDecoder().decode(Demo.self, from: Data(contentsOf: URL(fileURLWithPath: file))) else { return }
         timer?.invalidate(); windowTimer?.invalidate(); watcher?.invalidate()
         trusted = true; current = d.current; screens = d.screens; selection = d.current; expanded = [d.current]
@@ -420,6 +436,10 @@ final class Model: ObservableObject {
         liveSpaces = Dictionary(uniqueKeysWithValues: layout.map { disp, es in
             (disp, es.enumerated().map { LiveSpace(id: base[disp]! + $0.offset + 1, bundle: $0.element.bundleID, window: $0.element.window) })
         })
+        if let out = d.notFullScreen.map(Set.init) {
+            liveSpaces = liveSpaces.mapValues { $0.filter { !out.contains($0.bundle) } }
+            live = layout.mapValues { $0.filter { !out.contains($0.bundleID) }.map(\.key) }
+        }
         // Windows as saved, on made-up 1000 × 625 screens: never the real ones read at launch.
         visible = Dictionary(uniqueKeysWithValues: d.screens.keys.map { ($0, CGRect(x: 0, y: 0, width: 1000, height: 625)) })
         let bounds = { (f: CGRect) in CGRect(x: f.minX * 1000, y: f.minY * 625, width: f.width * 1000, height: f.height * 625) }
@@ -1182,6 +1202,10 @@ struct RootView: View {
         // open its menu over another app in full screen, so elsewhere it is the icon only again.
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
             DispatchQueue.main.async {   // after the window's Space flag has caught up
+                // A jump to an empty desktop parks a helper window there (`jumpThroughHelperWindow`):
+                // turning accessory then gave up the front, and the last app took the screen back
+                // (two monitors, 2026-12-15).
+                if NSApp.windows.contains(where: { $0 is HelperWindow && $0.isOnActiveSpace }) { return }
                 let here = NSApp.windows.contains { $0.isVisible && $0.isOnActiveSpace && $0.canBecomeMain && !($0 is NSPanel) }
                 NSApp.setActivationPolicy(here ? .regular : .accessory)
             }
@@ -1705,10 +1729,25 @@ struct ProfileView: View {
             if let note = model.dropNote { DropNoteBar(text: note) }
             if let viewed {
                 // The panel look's states (ok, moved, missing, …): one computation for both looks.
+                let data = PanelData(model, key: key, layout: viewed.layout)
                 HStack(alignment: .top, spacing: 16) {
-                    ForEach(PanelData(model, key: key, layout: viewed.layout).monitors, id: \.uuid) { m in
+                    ForEach(data.monitors, id: \.uuid) { m in
                         MonitorView(uuid: m.uuid, name: model.name(m.uuid), tiles: m.tiles)
                     }
+                }
+                if !preview, key == model.current, data.redApps > 1 {
+                    // Several red apps: one click for all, next to them (the header's "Przywróć z brakującymi").
+                    HStack {
+                        Spacer()
+                        Button { model.restoreNow(openApps: true) } label: {
+                            Label(String(localized: "Przywróć wszystkie (\(data.redApps))"), systemImage: "arrow.up.forward.app")
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Color.bad)
+                        .disabled(model.busy || !model.trusted)
+                        .help("Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)")
+                    }
+                    .padding(.top, -12)
                 }
             } else if model.sets.isEmpty {
                 FirstSteps()
@@ -2230,6 +2269,7 @@ struct DragGrid<Cell: View>: View {
     var holeColor: Color = .accentColor
     var holeRadius: CGFloat = 8
     var pad: CGFloat = 0
+    var trailing: AnyView? = nil   // after the last tile, not draggable (the neon look's "Przywróć wszystkie")
     @ViewBuilder let cell: (Int) -> Cell
 
     private var here: Bool { ds.target?.display == display }
@@ -2247,6 +2287,7 @@ struct DragGrid<Cell: View>: View {
                                                   holeColor: holeColor, holeRadius: holeRadius))
                 }
             }
+            if let trailing { trailing }
         }
         .padding(pad)
         .contentShape(Rectangle())
@@ -2411,6 +2452,12 @@ struct SpaceTile: View {
         }
     }
     private var name: String { entry.isDesktop ? String(localized: "Biurko") : entry.app }   // saves store the Polish word
+    private var preview: Bool { model.isPreview(model.selection ?? model.current) }
+    /// A full-screen app's window on screen now: its tile's ✕ closes it.
+    private var fullScreenWindow: CGWindowID? {
+        guard !entry.isDesktop, !preview, let id = tile.space else { return nil }
+        return model.liveSpaces[display]?.first { $0.id == id }?.window
+    }
     /// An empty desktop of the layout on screen that is not its monitor's only one (macOS keeps one).
     private var closable: Bool {
         guard entry.isDesktop, let id = tile.space, !model.isPreview(model.selection ?? model.current),
@@ -2469,6 +2516,9 @@ struct SpaceTile: View {
         .accessibilityHint(tile.space != nil ? Text("Przejdź do tej przestrzeni") : Text(verbatim: ""))
         .accessibilityActions {   // the list toggle is inside the one element
             if tile.hasWindowList { Button(open ? "Zwiń listę okien" : "Pokaż wszystkie okna", action: toggleList) }
+            if let w = fullScreenWindow {   // the tile's minimize button, for VoiceOver
+                Button(String(localized: "Zminimalizuj okno: \(entry.app)")) { model.minimizeFullScreen(w) }
+            }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
@@ -2477,7 +2527,6 @@ struct SpaceTile: View {
         .overlay {   // under the pointer, when a click picks it
             if hover.on, tile.space != nil { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.4), lineWidth: 1) }
         }
-        .onHover { hover.on = $0 }
         .overlay {
             if let mark { RoundedRectangle(cornerRadius: 8).strokeBorder(mark.color, lineWidth: 2) }
         }
@@ -2507,8 +2556,19 @@ struct SpaceTile: View {
                 .disabled(model.busy || !model.trusted)
                 .help("Zamknij puste biurko")
                 .accessibilityLabel("Zamknij puste biurko")
+            } else if hover.on, let w = fullScreenWindow {
+                // A full-screen app under the pointer: the yellow minimize button, as on its window.
+                Button { model.minimizeFullScreen(w) } label: {
+                    Image(systemName: "minus.circle.fill").font(.system(size: 15))
+                        .symbolRenderingMode(.palette).foregroundStyle(Color.black.opacity(0.6), Color(red: 1, green: 0.74, blue: 0.18))
+                }
+                .buttonStyle(.borderless)
+                .padding(4)
+                .disabled(!model.trusted)
+                .help(String(localized: "Zminimalizuj okno: \(entry.app)"))
             }
         }
+        .onHover { hover.on = $0 }   // after the button above: over it the tile stays hovered (no flicker)
         .overlay {   // picked by a click or the keyboard: a ring just outside the tile, so a colored mark stays visible
             if keyed || (model.kbTile == nil && tile.space != nil && tile.space == model.pickedSpace) {
                 RoundedRectangle(cornerRadius: 12).strokeBorder(keyed && model.kbNote != nil ? Color.red : Color.primary, lineWidth: 2).padding(-4)

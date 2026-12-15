@@ -311,9 +311,24 @@ Biurko z oknami: aktywacja jego okna z przodu (`goTo`).
 
 ### P12 ✅ Dodawanie biurka (2026-11-30)
 Wśród operacji `SLSBridged*` jest tylko `SpaceCreateOperation` (`-initWithOptions:values:`), odpowiednik
-`SLSSpaceCreate`, który robi przestrzeń poza paskiem (Mission Control jej nie pokazuje). Biurko na
+`SLSSpaceCreate`; założenie „robi przestrzeń poza paskiem” sprawdziło się tylko dla options 1 (P14). Biurko na
 pasek dodaje „+” w Mission Control (`mc.spaces.add`, `AXPress`): `mcadd .` → nowe biurko na końcu
 paska w 0,6 s, z otwarciem i zamknięciem Mission Control (`addDesktops`).
+
+### P13 ✅ Zamykanie biurka bez Mission Control (2026-12-15)
+`SLSBridgedSpaceDestroyOperation` (`-initWithSpaceID:`, `performWithWMBridgeDelegate`; klasę znalazł
+`NSClassFromString`, `objc_copyClassList` jej nie pokazał). `spdestroy 312` z apki (z Dostępnością) na
+pustym, nie ostatnim biurku: zniknęło z paska w 0,09 s, bez Mission Control. ✕ na biurku
+(`removeDesktop`) idzie tędy; Mission Control zostaje zapasem, gdy biurko nie zniknie w 2 s.
+
+### P14 ✅ Dodawanie biurka bez Mission Control (2026-12-15)
+`SLSBridgedSpaceCreateOperation` (`-initWithOptions:values:`, synchroniczne: `performWithWMBridgeDelegate`
+zwraca `SLSBridgedWindowManagementOperationSpaceIDResult` ze `spaceID`; klasy znalazł
+`objc_copyClassNamesForImage` na SkyLight). Test `spcreate <monitor> [options]` z apki, dwa monitory:
+options 1 → przestrzeń poza paskiem (nie da się jej wstawić, usunięta); options 0 i 2 → zwykłe biurko
+od razu na pasku, `bridgedMoveSpace` stawia je na końcu paska wybranego monitora, razem 0,10 s. Skok na
+nie działa jak na każde biurko. `addDesktops` idzie tędy (`addDesktopsDirect`), „+” w Mission Control
+zostaje zapasem.
 
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.

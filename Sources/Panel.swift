@@ -360,6 +360,9 @@ struct PanelData {
     let connected: Bool
     let hasSave: Bool
     let monitors: [PanelMonitor]
+    /// Saved apps not on screen in full screen (closed or minimized), all monitors: past one,
+    /// "Przywróć wszystkie" under the monitors (both looks).
+    var redApps: Int { monitors.flatMap(\.tiles).filter { !$0.entry.isDesktop && $0.isError }.count }
 
     /// `layout`: the one to compare with the screen (a previewed one); default the selected one.
     init(_ model: Model, key: String, layout: Layout? = nil) {
@@ -1405,7 +1408,10 @@ struct PanelZone: View {
                         VStack(spacing: 6) {
                             ScrollView(.vertical) {
                                 DragGrid(ds: model.dragState, display: m.uuid, tiles: m.tiles, minWidth: 124,
-                                         preview: model.isPreview(data.key), holeColor: th.k, holeRadius: 2) { i in
+                                         preview: model.isPreview(data.key), holeColor: th.k, holeRadius: 2,
+                                         trailing: data.connected && !model.isPreview(data.key) && data.redApps > 1
+                                            ? AnyView(PanelRestoreAll(th: th, count: data.redApps, enabled: !model.busy && model.trusted) { model.restoreNow(openApps: true) })
+                                            : nil) { i in
                                     tile(m.tiles[i])
                                 }
                                 .padding(.top, 20)
@@ -1454,11 +1460,15 @@ struct PanelZone: View {
     /// ↗ on a missing app opens it and restores.
     private func tile(_ t: PanelTile) -> some View {
         let openable = data.connected && !t.entry.isDesktop && (t.state == .missing || t.state == .noFullScreen)
+        // A full-screen app on screen (not a preview): its window, for the minimize segment.
+        let fullScreen = data.connected && !model.isPreview(data.key) && !t.entry.isDesktop
+            ? t.space.flatMap { id in model.liveSpaces[data.monitors[picked].uuid]?.first { $0.id == id }?.window } : nil
         let keyed = model.kbMonitor == data.monitors[picked].uuid && model.kbTile.map { data.monitors[picked].tiles.indices.contains($0) && data.monitors[picked].tiles[$0].index == t.index } == true
         return PanelTileView(th: th, tile: t, lit: state.hover == t.index,
                              picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace), keyed: keyed,
                              open: openable ? { model.restoreNow(openApps: true, only: t.entry.bundleID) } : nil,
-                             openEnabled: !model.busy && model.trusted, display: data.monitors[picked].uuid)
+                             openEnabled: !model.busy && model.trusted,
+                             minimize: fullScreen.map { w in { model.minimizeFullScreen(w) } }, display: data.monitors[picked].uuid)
             .anchorPreference(key: PanelTileBounds.self, value: .bounds) { [t.index: $0] }
             .onHover { inside in
                 state.point(t.index, inside)
@@ -1475,6 +1485,7 @@ struct PanelZone: View {
                 if openable && !model.busy && model.trusted {
                     Button("Otwórz apkę") { model.restoreNow(openApps: true, only: t.entry.bundleID) }
                 }
+                if let w = fullScreen { Button(String(localized: "Zminimalizuj okno: \(t.entry.app)")) { model.minimizeFullScreen(w) } }
             }
     }
 
@@ -1558,6 +1569,8 @@ struct PanelTileView: View {
     var keyed = false    // picked with the arrows: the ring white (design WH 3)
     var open: (() -> Void)? = nil   // a missing app: the end of the bar is a button that opens it
     var openEnabled = true
+    var minimize: (() -> Void)? = nil   // a full-screen app on screen: under the pointer the end of the bar minimizes it
+    private var minimizing: Bool { lit && minimize != nil && open == nil }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var display = ""
@@ -1592,10 +1605,12 @@ struct PanelTileView: View {
                 }
                     .foregroundStyle(nameColor)
                     .opacity(empty ? 0.6 : 1)
-                    .padding(.leading, 8).padding(.trailing, open == nil ? 8 : 30)   // the name ends 6 pt before the open segment
+                    .padding(.leading, 8).padding(.trailing, open == nil && !minimizing ? 8 : 30)   // the name ends 6 pt before the segment
                     .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
                     .background(bar)
-                    .overlay(alignment: .trailing) { if let open { openSegment(open) } }
+                    .overlay(alignment: .trailing) {
+                        if let open { openSegment(open) } else if minimizing, let minimize { openSegment(minimize, minus: true) }
+                    }
                     .overlay(Rectangle().stroke(keyed ? (th.e == .white ? th.k : .white) : tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
                 HStack(spacing: 6) {
                     PanelSlide(text: tile.state == .ok ? tile.entry.title : tile.word, font: PanelFont.mono(), measure: PanelFont.nsMono(11), color: tile.color(th), tiltedAt: 8, on: lit)
@@ -1622,25 +1637,30 @@ struct PanelTileView: View {
 
     /// Design RO variant A: the last 24 pt of the bar, inside its outline, tilted with it. Black
     /// over the stripes, a 1.5 pt line on the left, a drawn arrow; hover inverts like every panel
-    /// button; disabled dims the arrow only.
-    private func openSegment(_ action: @escaping () -> Void) -> some View {
+    /// button; disabled dims the arrow only. `minus`: the same segment in the bar's color with a
+    /// dash, minimizing a full-screen app (the normal look's yellow button), shown under the pointer.
+    private func openSegment(_ action: @escaping () -> Void, minus: Bool = false) -> some View {
         let inset: CGFloat = tile.state == .missing ? 1.5 : 2
-        return Button(action: action) { PanelHot(enabled: openEnabled) { hot in
-            PanelOpenArrow().stroke(hot ? Color.black : th.e, style: StrokeStyle(lineWidth: 1.8, lineCap: .square))
+        let color = minus ? th.k : th.e, enabled = minus || openEnabled
+        return Button(action: action) { PanelHot(enabled: enabled) { hot in
+            Group {
+                if minus { Rectangle().fill(hot ? Color.black : color).frame(width: 10, height: 1.8) }
+                else { PanelOpenArrow().stroke(hot ? Color.black : color, style: StrokeStyle(lineWidth: 1.8, lineCap: .square)) }
+            }
                 .frame(width: 11, height: 11)
-                .opacity(openEnabled ? 1 : 0.35)
+                .opacity(enabled ? 1 : 0.35)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(hot ? AnyView(PanelScanned(color: th.e)) : AnyView(Color.black))
-                .overlay(alignment: .leading) { th.e.frame(width: 1.5) }
+                .background(hot ? AnyView(PanelScanned(color: color)) : AnyView(Color.black))
+                .overlay(alignment: .leading) { color.frame(width: 1.5) }
                 .contentShape(Rectangle())
         } }
         .buttonStyle(.plain)
-        .allowsHitTesting(openEnabled)   // not .disabled: that would dim the black and the line too
-        .accessibilityAddTraits(openEnabled ? [] : .isStaticText)
-        .accessibilityLabel("Otwórz apkę")
+        .allowsHitTesting(enabled)   // not .disabled: that would dim the black and the line too
+        .accessibilityAddTraits(enabled ? [] : .isStaticText)
+        .accessibilityLabel(minus ? String(localized: "Zminimalizuj okno: \(tile.entry.app)") : String(localized: "Otwórz apkę"))
         .frame(width: 24 - inset)
         .padding([.top, .bottom, .trailing], inset)
-        .help("Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)")
+        .help(minus ? String(localized: "Zminimalizuj okno: \(tile.entry.app)") : String(localized: "Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)"))
     }
 
     /// State by shape, not only color: full bar, outline, excess color, outline with running stripes.
@@ -1654,6 +1674,47 @@ struct PanelTileView: View {
             if empty { Rectangle().strokeBorder(th.k.opacity(0.6), lineWidth: 1) }
             else if tile.entry.isDesktop { Rectangle().strokeBorder(plaque, lineWidth: 2) } else { PanelScanned(color: th.k) }
         }
+    }
+}
+
+/// Several red apps (closed or minimized): after the last tile, a red bar like theirs, "↗ PRZYWRÓĆ"
+/// over "WSZYSTKIE · N"; the normal look's "Przywróć wszystkie" under the monitors.
+struct PanelRestoreAll: View {
+    let th: PanelTheme
+    let count: Int
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Color.clear.frame(width: 24, height: 22)   // where a tile's number stands
+            Button(action: action) { PanelHot(enabled: enabled) { hot in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        PanelOpenArrow().stroke(hot ? Color.black : th.e, style: StrokeStyle(lineWidth: 1.8, lineCap: .square)).frame(width: 11, height: 11)
+                        Text(verbatim: U("Przywróć")).font(PanelFont.ui(13, .bold)).tracking(0.5).lineLimit(1).minimumScaleFactor(0.6)   // a tile is 124 pt at the least
+                    }
+                    .foregroundStyle(hot ? Color.black : th.e)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+                    .background(hot ? AnyView(PanelScanned(color: th.e)) : AnyView(Rectangle().strokeBorder(th.e, lineWidth: 2)))
+                    Text(verbatim: U("Wszystkie") + " · \(count)").font(PanelFont.mono()).foregroundStyle(th.e).lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.leading, 8).frame(height: 15)
+                }
+                .opacity(enabled ? 1 : 0.35)
+                .transformEffect(CGAffineTransform(a: 1, b: -PanelHatch.tilt, c: 0, d: 1, tx: 0, ty: 0))   // tilted like the bars
+                .background(alignment: .top) { PanelHatch(color: th.e.opacity(0.2)).frame(height: 22 + PanelHatch.rise).offset(y: -PanelHatch.rise) }
+                .contentShape(Rectangle())
+            } }
+            .buttonStyle(.plain)
+            .allowsHitTesting(enabled)
+        }
+        .frame(height: 40, alignment: .top)
+        .help("Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Przywróć wszystkie (\(count))"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if enabled { action() } }
     }
 }
 

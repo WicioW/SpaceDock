@@ -197,6 +197,17 @@ func normalWindow(_ bundleID: String, title wanted: String = "", excluding: Set<
     return Taken(bundleID: bundleID, title: title(c.w), window: c.w, id: windowID(c.w), pid: c.pid)
 }
 
+/// Window `id` out of full screen, then minimized (as ⌘M). AX ignores minimizing during the
+/// full-screen exit animation (AltTab waits 1 s), so it is set again until it holds.
+func minimizeWindow(pid: pid_t, id: CGWindowID) -> Bool {
+    guard let w = axWindow(pid: pid, id: id) else { return false }
+    if isFullScreen(w), !setFullScreen(w, false) { return false }
+    return waitUntil(timeout: 3) {
+        AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, true as CFBoolean)
+        return (attr(w, kAXMinimizedAttribute) as Bool?) == true
+    }
+}
+
 func windowID(_ w: AXUIElement) -> CGWindowID? {
     var id: CGWindowID = 0
     return _AXUIElementGetWindow(w, &id) == .success ? id : nil
@@ -352,7 +363,7 @@ func goTo(_ spaceID: Int) -> Bool {
 }
 
 /// A borderless, see-through window that can take focus.
-private final class HelperWindow: NSWindow {
+final class HelperWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
@@ -365,9 +376,18 @@ private var helperWatch: NSObjectProtocol?
 
 func jumpThroughHelperWindow(_ spaceID: Int) -> Bool {
     var window: HelperWindow?
+    // On the desktop's own monitor: a window left on another one did not take the screen there
+    // (two monitors, 2026-12-15: every empty desktop on the second monitor went by arrows).
+    let uuid = liveDisplays().first { $0.spaces.contains { $0.id == spaceID } }?.uuid
     let make = {
         closeHelperWindow()
-        let w = HelperWindow(contentRect: NSRect(x: 0, y: 0, width: 2, height: 2), styleMask: [.borderless], backing: .buffered, defer: false)
+        let screen = NSScreen.screens.first { sc in
+            (sc.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+                .flatMap { CGDisplayCreateUUIDFromDisplayID($0)?.takeRetainedValue() }
+                .map { CFUUIDCreateString(nil, $0) as String } == uuid
+        }
+        let at = screen.map { NSPoint(x: $0.frame.midX, y: $0.frame.midY) } ?? .zero
+        let w = HelperWindow(contentRect: NSRect(origin: at, size: NSSize(width: 2, height: 2)), styleMask: [.borderless], backing: .buffered, defer: false)
         w.isOpaque = false; w.backgroundColor = .clear; w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false
         w.orderFrontRegardless()
         window = w
@@ -376,19 +396,29 @@ func jumpThroughHelperWindow(_ spaceID: Int) -> Bool {
     guard let w = window else { return false }
     let id = Int(w.windowNumber)
     guard bridgedMoveWindows([id], toSpace: spaceID), waitUntil(timeout: 1, { spaces(ofWindow: CGWindowID(id)) == [spaceID] }) else {
+        print("  okienko pomocnicze nie przeszło na biurko \(spaceID)")
         DispatchQueue.main.async { w.close() }; return false
     }
     let focus = {
         helperWindow = w
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
-        // Closed on the first Space change that leaves this desktop; the jump's own change
-        // lands on it, so `isShown` keeps the window then.
+    }
+    // Not sync: nothing here needs the main thread's answer (a sync wait locked the app up once).
+    if Thread.isMainThread { focus() } else { DispatchQueue.main.async(execute: focus) }
+    guard waitUntil(timeout: 1.5, { isShown(spaceID) }) else {
+        print("  okienko pomocnicze na biurku \(spaceID) nie przełączyło ekranu")
+        return false
+    }
+    // Closed on the first Space change that leaves this desktop, watched only once there: on two
+    // monitors the jump's own change came before SkyLight showed the desktop, the window closed,
+    // and the last app took the screen back (2026-12-15).
+    let watch = {
         helperWatch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
-            if !isShown(spaceID) { closeHelperWindow() }
+            if !isShown(spaceID) { log("  okienko pomocnicze zamknięte: biurko \(spaceID) już nie na ekranie"); closeHelperWindow() }
         }
     }
-    if Thread.isMainThread { focus() } else { DispatchQueue.main.sync(execute: focus) }
-    return waitUntil(timeout: 1.5) { isShown(spaceID) }
+    if Thread.isMainThread { watch() } else { DispatchQueue.main.async(execute: watch) }
+    return true
 }
 
 private func closeHelperWindow() {
@@ -657,8 +687,9 @@ var desktopWindowsSupported: Bool { NSClassFromString("SLSBridgedMoveWindowsToMa
 
 /// Ordinary windows back to their desktop, then their place and size, then their stacking
 /// (TODO.md, "Okna na zwykłych biurkach"), after the Spaces are in order. macOS 26+ (WMBridge,
-/// P10) and Accessibility (frames); windows not in the save stay where they are.
-func restoreDesktopWindows(_ saved: Layout) {
+/// P10) and Accessibility (frames); windows not in the save stay where they are. `only` (a red
+/// tile's ↗ for one app): minimized windows of other apps stay minimized.
+func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     guard desktopWindowsSupported, AXIsProcessTrusted() else { return }
     let displays = liveDisplays()
     var want: [(window: SavedWindow, space: Int, display: String)] = []
@@ -699,7 +730,7 @@ func restoreDesktopWindows(_ saved: Layout) {
     // windows, and the search over its elements took ~2 s).
     var shown = 0
     var unhidden = Set<pid_t>()
-    for p in pairs where live[p.live].minimized {
+    for p in pairs where live[p.live].minimized && (only == nil || live[p.live].bundleID == only) {
         let pid = live[p.live].pid
         if let app = NSRunningApplication(processIdentifier: pid), app.isHidden {
             if unhidden.insert(pid).inserted { app.unhide() }
@@ -1168,6 +1199,7 @@ case "app": runApp()
 case "list": list()
 case "spmove": spmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "spdestroy": spdestroyCommand(Array(CommandLine.arguments.dropFirst(2)))
+case "spcreate": spcreateCommand(Array(CommandLine.arguments.dropFirst(2)))   // test P14
 case "restore-windows": if let saved = loadAll()[profileKey()] { restoreDesktopWindows(saved) } else { print("Brak zapisu dla tych monitorów.") }
 case "winmove": winmoveCommand(Array(CommandLine.arguments.dropFirst(2)))
 case "spgo": spgoCommand(Array(CommandLine.arguments.dropFirst(2)))

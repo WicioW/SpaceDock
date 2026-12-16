@@ -2183,6 +2183,7 @@ struct MonitorView: View {
     let uuid: String
     let name: String
     let tiles: [PanelTile]
+    @StateObject private var tallest = TileHeightBox()
 
     var body: some View {
         VStack(spacing: 8) {
@@ -2196,10 +2197,11 @@ struct MonitorView: View {
                              preview: model.isPreview(model.selection ?? model.current), pad: 10) { i in
                         let t = tiles[i]
                         VStack(spacing: 4) {
-                            SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid)
+                            SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid, minHeight: tallest.h)
                             if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
                         }
                     }
+                    .onPreferenceChange(TileHeight.self) { h in tallest.h = max(96, h) }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
@@ -2219,6 +2221,14 @@ struct MonitorView: View {
 
 /// The pointer over a view (no @State: see Model.columns).
 final class HoverFlag: ObservableObject { @Published var on = false }
+
+/// A monitor's tiles all as tall as its tallest one (window lists under them not counted): a
+/// desktop with its map and three lines stood taller than its neighbors (2026-12-16).
+struct TileHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+final class TileHeightBox: ObservableObject { @Published var h: CGFloat = 96 }
 
 // MARK: Dragging tiles (docs/app.md, "Przeciąganie kafelków"), both looks
 
@@ -2431,6 +2441,7 @@ struct SpaceTile: View {
     let tile: PanelTile
     var keyed = false   // picked with the keyboard (the same ring as a click; red with a note when Enter can't go there)
     var display = ""    // for the desktop's window list toggle
+    var minHeight: CGFloat = 96   // the monitor's tallest tile: all its tiles as tall (`TileHeight`)
     private var entry: Entry { tile.entry }
     private var windowDiffs: Int { tile.windows.filter(\.differs).count }
     private var guests: Int { tile.windows.filter { $0.state == .guest }.count }
@@ -2522,7 +2533,8 @@ struct SpaceTile: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 96)
+        .background(GeometryReader { Color.clear.preference(key: TileHeight.self, value: $0.size.height) })   // its own height, before the frame
+        .frame(maxWidth: .infinity, minHeight: minHeight)
         .background(RoundedRectangle(cornerRadius: 8).fill(.background))
         .overlay {   // under the pointer, when a click picks it
             if hover.on, tile.space != nil { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.4), lineWidth: 1) }

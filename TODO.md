@@ -188,3 +188,12 @@ dokumentacja, test na prawdziwym odłączeniu monitora.
   czerwone kafelki nie. Opis: docs/app.md, „Przeciąganie kafelków”. Po pierwszym teście (migotanie,
   podpisy „Przestawione › N” w kolejności zapisu): kafelki w kolejności z ekranu, „Przestawione z N”,
   rozsuwanie liczone od ramek sprzed przeciągania; kolejny test na prawdziwym oknie jeszcze przed nami.
+
+## Układ monitorów: obok siebie albo jeden pod drugim (2026-12-17) — pomysł
+
+- Teraz: monitory obok siebie, od lewej do prawej jak w ustawieniach macOS, w każdym siatka kafelków.
+- Opcja w Ustawieniach: drugi układ, monitory jeden pod drugim (od góry do dołu), a w każdym jeden
+  rząd apek w linii, jak pasek u góry Mission Control.
+- Przy tym sprawdzić monitory ustawione w macOS jeden nad drugim (nie tylko z lewej albo z prawej).
+  Dziś `Model.displays` sortuje tylko po x, a `ScreenInfo` nie zapisuje y: monitor nad laptopem
+  (to samo x) staje w rzędzie w przypadkowej kolejności. Do sprawdzenia: render i prawdziwe monitory.

@@ -379,8 +379,8 @@ final class Model: ObservableObject {
     /// The ordinary windows on desktops, every 0.5 s while a window of ours is shown (no AX:
     /// window list and SkyLight only; ~2% CPU), every 2 s otherwise (`refresh`).
     /// Taken only when two reads in a row agree: mid Space switch (or minimize) macOS reports
-    /// windows slid aside, and those frames made tiles flash yellow (log 2026-11-30). The first
-    /// read after our window shows again is taken at once: the last one may be minutes old.
+    /// windows slid aside, and those frames made tiles flash yellow (log 2026-11-30). After our
+    /// window shows again the second read comes 0.15 s later, not with the 0.5 s poll.
     private var windowsShown = false
     func refreshWindows(always: Bool = false) {
         let shown = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) }
@@ -389,8 +389,12 @@ final class Model: ObservableObject {
         // Minimized ones too, marked (`isOrderedIn` is read for every window anyway): a desktop with
         // only minimized windows is not empty (its tile showed none and offered ✕, 2026-12-14).
         let windows = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include)
-        if (shown && !windowsShown) || windows == pendingWindows, windows != liveWindows { liveWindows = windows }
+        if windows == pendingWindows, windows != liveWindows { liveWindows = windows }
         pendingWindows = windows
+        // Just shown: a three-finger swipe slides our window in mid-animation, other windows slid
+        // aside too, and taking that read at once flashed "Okna nie na miejscu" (2026-12-17).
+        // A second read soon instead: the last taken one may be minutes old.
+        if shown && !windowsShown { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.refreshWindows() } }
     }
 
     func refresh() {
@@ -2335,7 +2339,7 @@ struct DragGrid<Cell: View>: View {
     private var order: [Int] { dragOrder(count: tiles.count, from: from, to: here ? ds.target?.place : nil) }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+        AdaptiveGrid(minWidth: minWidth) {
             ForEach(order, id: \.self) { i in
                 if i < 0 {   // a tile from another monitor lands here
                     let size = ds.drag.flatMap { ds.frames[$0.display]?[$0.tile]?.size } ?? CGSize(width: minWidth, height: 96)
@@ -2351,6 +2355,41 @@ struct DragGrid<Cell: View>: View {
         .contentShape(Rectangle())
         .coordinateSpace(name: "grid-\(display)")
         .onDrop(of: [.text], delegate: GridDropDelegate(model: model, display: display, tiles: tiles))
+    }
+}
+
+/// `LazyVGrid`'s adaptive columns (as many `minWidth` columns as fit, rows as tall as their tallest
+/// cell), not lazy: a lazy grid kept its old height for a moment when its tiles grew, and the last
+/// row hung out of the monitor's box (2026-12-17).
+struct AdaptiveGrid: SwiftUI.Layout {
+    let minWidth: CGFloat
+    var spacing: CGFloat = 8
+
+    static func columns(_ width: CGFloat, minWidth: CGFloat, spacing: CGFloat) -> Int {
+        width.isFinite ? max(1, Int((width + spacing) / (minWidth + spacing))) : 1   // SwiftUI may ask with an infinite width
+    }
+    /// Column width and each row's height.
+    private func rows(_ width: CGFloat, _ subviews: LayoutSubviews) -> (n: Int, w: CGFloat, heights: [CGFloat]) {
+        let n = Self.columns(width, minWidth: minWidth, spacing: spacing)
+        let w = max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }
+        return (n, w, stride(from: 0, to: h.count, by: n).map { h[$0..<min($0 + n, h.count)].max() ?? 0 })
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minWidth
+        let r = rows(width, subviews)
+        return CGSize(width: width, height: r.heights.reduce(0, +) + spacing * CGFloat(max(0, r.heights.count - 1)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let r = rows(bounds.width, subviews)
+        var y = bounds.minY
+        for (row, h) in r.heights.enumerated() {
+            for k in 0..<r.n where row * r.n + k < subviews.count {
+                subviews[row * r.n + k].place(at: CGPoint(x: bounds.minX + CGFloat(k) * (r.w + spacing), y: y),
+                                              anchor: .topLeading, proposal: ProposedViewSize(width: r.w, height: nil))
+            }
+            y += h + spacing
+        }
     }
 }
 

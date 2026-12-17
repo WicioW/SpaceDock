@@ -1093,7 +1093,10 @@ func selftest() {
     precondition(!due("0.6.0") && !due("0.5.0", entry: false) && !due(nil, known: false))
     precondition(WhatsNew.entries.values.allSatisfy { (2...4).contains($0.count) })   // 2–4 items a bubble
     // Menu items show save's and restore's shortcuts: key from the stored label, modifiers from Carbon's
-    let menuKey = Hotkeys.shortcut(stored: "2 4864 ⌃⇧⌘D")!
+    // AdaptiveGrid: as LazyVGrid .adaptive (120 pt, 8 apart): 2 columns from 248 pt, never 0.
+precondition(AdaptiveGrid.columns(247, minWidth: 120, spacing: 8) == 1 && AdaptiveGrid.columns(248, minWidth: 120, spacing: 8) == 2)
+precondition(AdaptiveGrid.columns(10, minWidth: 120, spacing: 8) == 1 && AdaptiveGrid.columns(1000, minWidth: 124, spacing: 8) == 7 && AdaptiveGrid.columns(.infinity, minWidth: 120, spacing: 8) == 1)
+let menuKey = Hotkeys.shortcut(stored: "2 4864 ⌃⇧⌘D")!
     precondition(menuKey.key.character == "d" && menuKey.modifiers == [.control, .shift, .command])
     precondition(Hotkeys.shortcut(stored: "49 4352 ⌃⌘Space")?.key == .space)
     precondition(Hotkeys.shortcut(stored: "122 256 ⌘F1") == nil && Hotkeys.shortcut(stored: "") == nil)

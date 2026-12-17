@@ -385,3 +385,7 @@
 "Przywróć wszystkie (%lld)" = "Restore All (%lld)";
 "Wszystkie" = "All";
 "Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "Opens the closed apps from the save and puts them in full screen, then arranges the Spaces (like “Restore with Missing Apps”)";
+"Nowe biurko" = "New Desktop";
+"Nowe" = "New";
+"Biurka nie udało się dodać" = "Couldn’t add the desktop";
+"Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control" = "Adds an empty desktop at the end of this display, like “+” in Mission Control";

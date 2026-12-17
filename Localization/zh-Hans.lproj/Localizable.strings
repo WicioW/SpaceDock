@@ -385,3 +385,7 @@
 "Przywróć wszystkie (%lld)" = "全部恢复（%lld）";
 "Wszystkie" = "全部";
 "Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "打开存档中已关闭的应用并设为全屏，然后排列空间（同“恢复（含缺失的应用）”）";
+"Nowe biurko" = "新桌面";
+"Nowe" = "新建";
+"Biurka nie udało się dodać" = "无法添加桌面";
+"Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control" = "在此显示器末尾添加一个空桌面，如同调度中心里的“+”";

@@ -167,6 +167,10 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   nowe biurko na końcu paska monitora; każde sprawdzane, nieudane usuwane. „+” w Mission Control
   tylko dla tego, czego Direct nie dodał (na dwóch monitorach Mission Control otwierał się na tym
   drugim, a pierwszy „+” dodawał biurko tam).
+- **„+” na końcu monitora** (2026-12-16): w układzie na ekranie (nie w podglądzie, macOS z biurkami
+  przez SkyLight) ostatni kafelek każdego monitora to „Nowe biurko” (przerywana ramka; w neonie
+  „+ BIURKO / NOWE”), jak „+” w Mission Control: `Model.addDesktop(on:)` → `addDesktops` (P14,
+  zapasowo Mission Control). `DragGrid.trailing` to lista: w neonie obok „Przywróć wszystkie”.
 - **Biurka przy przywracaniu i ✕** (2026-12-14): brakujące biurko monitora najpierw bierze się z
   innego monitora: puste biurko ponad to, co zapis trzyma na tamtym monitorze, przejeżdża
   Bezpośrednio (`borrowDesktops`, bez Mission Control; monitor nigdy nie oddaje ostatniego).

@@ -239,6 +239,24 @@ final class Model: ObservableObject {
     }
 
     /// The ✕ of an empty desktop's tile: closed in Mission Control (`removeDesktop`), which opens for a moment.
+    /// The "+" after a monitor's tiles (as in Mission Control): a desktop at the end of its bar,
+    /// straight through SkyLight (`addDesktops`, P14), Mission Control only as its fallback.
+    func addDesktop(on display: String) {
+        guard !busy else { NSSound.beep(); return }
+        busy = true
+        restoring = true   // the watcher sits it out
+        DispatchQueue.global().async {
+            log("Nowe biurko na monitorze \(display.prefix(4))")
+            let ok = addDesktops([display: 1])
+            DispatchQueue.main.async {
+                restoring = false
+                self.busy = false
+                self.refresh()
+                if !ok { self.flashDropNote("Biurka nie udało się dodać") }
+            }
+        }
+    }
+
     func closeDesktop(_ id: Int) {
         guard trusted, !busy else { NSSound.beep(); return }
         busy = true
@@ -1732,7 +1750,7 @@ struct ProfileView: View {
                 let data = PanelData(model, key: key, layout: viewed.layout)
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(data.monitors, id: \.uuid) { m in
-                        MonitorView(uuid: m.uuid, name: model.name(m.uuid), tiles: m.tiles)
+                        MonitorView(uuid: m.uuid, name: model.name(m.uuid), tiles: m.tiles, connected: key == model.current)
                     }
                 }
                 if !preview, key == model.current, data.redApps > 1 {
@@ -2184,6 +2202,9 @@ struct MonitorView: View {
     let name: String
     let tiles: [PanelTile]
     @StateObject private var tallest = TileHeightBox()
+    /// The layout on screen (not a preview), on macOS with desktops through SkyLight: a "+" tile.
+    private var addable: Bool { connected && desktopWindowsSupported && !model.isPreview(model.selection ?? model.current) }
+    var connected = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -2194,7 +2215,8 @@ struct MonitorView: View {
                 } else {
                     // The padding is part of the drop target: the whole gray box takes the tile.
                     DragGrid(ds: model.dragState, display: uuid, tiles: tiles, minWidth: 120,
-                             preview: model.isPreview(model.selection ?? model.current), pad: 10) { i in
+                             preview: model.isPreview(model.selection ?? model.current), pad: 10,
+                             trailing: addable ? [AnyView(AddDesktopTile(display: uuid, minHeight: tallest.h))] : []) { i in
                         let t = tiles[i]
                         VStack(spacing: 4) {
                             SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid, minHeight: tallest.h)
@@ -2229,6 +2251,32 @@ struct TileHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 final class TileHeightBox: ObservableObject { @Published var h: CGFloat = 96 }
+
+/// After a monitor's tiles, as Mission Control's "+": a new desktop at the end of its bar.
+struct AddDesktopTile: View {
+    @EnvironmentObject var model: Model
+    @StateObject private var hover = HoverFlag()
+    let display: String
+    let minHeight: CGFloat
+
+    var body: some View {
+        Button { model.addDesktop(on: display) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus").font(.system(size: 22, weight: .medium))
+                Text("Nowe biurko").font(.callout)
+            }
+            .foregroundStyle(hover.on ? .primary : .secondary)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
+            .background(RoundedRectangle(cornerRadius: 8).fill(hover.on ? AnyShapeStyle(.background) : AnyShapeStyle(.clear)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(hover.on ? 0.6 : 0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover.on = $0 }
+        .disabled(model.busy)
+        .help("Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control")
+    }
+}
 
 // MARK: Dragging tiles (docs/app.md, "Przeciąganie kafelków"), both looks
 
@@ -2279,7 +2327,7 @@ struct DragGrid<Cell: View>: View {
     var holeColor: Color = .accentColor
     var holeRadius: CGFloat = 8
     var pad: CGFloat = 0
-    var trailing: AnyView? = nil   // after the last tile, not draggable (the neon look's "Przywróć wszystkie")
+    var trailing: [AnyView] = []   // after the last tile, not draggable ("Przywróć wszystkie", the "+")
     @ViewBuilder let cell: (Int) -> Cell
 
     private var here: Bool { ds.target?.display == display }
@@ -2297,7 +2345,7 @@ struct DragGrid<Cell: View>: View {
                                                   holeColor: holeColor, holeRadius: holeRadius))
                 }
             }
-            if let trailing { trailing }
+            ForEach(trailing.indices, id: \.self) { trailing[$0] }
         }
         .padding(pad)
         .contentShape(Rectangle())

@@ -385,3 +385,7 @@
 "Przywróć wszystkie (%lld)" = "Restaurar todas (%lld)";
 "Wszystkie" = "Todas";
 "Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)" = "Abre las apps cerradas del guardado y las pone a pantalla completa; luego ordena los espacios (como “Restaurar con apps faltantes”)";
+"Nowe biurko" = "Nuevo escritorio";
+"Nowe" = "Nuevo";
+"Biurka nie udało się dodać" = "No se pudo añadir el escritorio";
+"Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control" = "Añade un escritorio vacío al final de esta pantalla, como “+” en Mission Control";

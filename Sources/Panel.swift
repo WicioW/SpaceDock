@@ -1409,9 +1409,10 @@ struct PanelZone: View {
                             ScrollView(.vertical) {
                                 DragGrid(ds: model.dragState, display: m.uuid, tiles: m.tiles, minWidth: 124,
                                          preview: model.isPreview(data.key), holeColor: th.k, holeRadius: 2,
-                                         trailing: data.connected && !model.isPreview(data.key) && data.redApps > 1
-                                            ? AnyView(PanelRestoreAll(th: th, count: data.redApps, enabled: !model.busy && model.trusted) { model.restoreNow(openApps: true) })
-                                            : nil) { i in
+                                         trailing: (data.connected && !model.isPreview(data.key) && data.redApps > 1
+                                            ? [AnyView(PanelRestoreAll(th: th, count: data.redApps, enabled: !model.busy && model.trusted) { model.restoreNow(openApps: true) })] : [])
+                                            + (data.connected && !model.isPreview(data.key) && desktopWindowsSupported
+                                            ? [AnyView(PanelAddDesktop(th: th, enabled: !model.busy) { model.addDesktop(on: m.uuid) })] : [])) { i in
                                     tile(m.tiles[i])
                                 }
                                 .padding(.top, 20)
@@ -1713,6 +1714,42 @@ struct PanelRestoreAll: View {
         .help("Otwiera zamknięte apki z zapisu i włącza im pełny ekran, potem ustawia przestrzenie (jak „Przywróć z brakującymi”)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Przywróć wszystkie (\(count))"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if enabled { action() } }
+    }
+}
+
+/// After a monitor's tiles, as Mission Control's "+": "+ BIURKO" over "NOWE", the empty desktop's
+/// dim outline dashed; hover inverts like every panel button.
+struct PanelAddDesktop: View {
+    let th: PanelTheme
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(verbatim: "+").font(PanelFont.display(14)).foregroundStyle(th.k.opacity(0.6)).frame(width: 24, height: 22, alignment: .leading)
+            Button(action: action) { PanelHot(enabled: enabled) { hot in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "+ " + U("Biurko")).font(PanelFont.ui(13, .bold)).tracking(0.5).lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(hot ? Color.black : th.k)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+                        .background(hot ? AnyView(PanelScanned(color: th.k)) : AnyView(Rectangle().strokeBorder(th.k.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))))
+                    Text(verbatim: U("Nowe")).font(PanelFont.mono()).foregroundStyle(th.k.opacity(0.6)).lineLimit(1)
+                        .padding(.leading, 8).frame(height: 15)
+                }
+                .opacity(enabled ? 1 : 0.35)
+                .transformEffect(CGAffineTransform(a: 1, b: -PanelHatch.tilt, c: 0, d: 1, tx: 0, ty: 0))   // tilted like the bars
+                .contentShape(Rectangle())
+            } }
+            .buttonStyle(.plain)
+            .allowsHitTesting(enabled)
+        }
+        .frame(height: 40, alignment: .top)
+        .help("Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Nowe biurko"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if enabled { action() } }
     }

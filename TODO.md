@@ -211,3 +211,17 @@ Kolejność monitorów: dziś `Model.displays` sortuje tylko po x, a `ScreenInfo
 Monitor ustawiony w macOS nad albo pod laptopem (to samo x) staje w rzędzie w przypadkowej
 kolejności. Zapisać też y: obok siebie sortować po x (przy równym x po y), jeden pod drugim po y
 (od góry; przy równym y po x). Sprawdzić renderem i na prawdziwych monitorach ustawionych góra-dół.
+
+## Okno po zmianie monitorów przechodzi na bieżący zestaw (2026-12-26) — do zrobienia
+
+Dziś: po odłączeniu albo podłączeniu monitora okno SpaceDock zostaje na zestawie wybranym wcześniej
+(`Model.selection`), a ten jest już tylko podglądem: kafelków nie da się przeciągać („Przesuwać można
+tylko układ, który jest na ekranie”), trzeba kliknąć bieżący zestaw na liście.
+
+Ma być: gdy zmienia się `Model.current`, a okno pokazywało dotychczasowy bieżący zestaw, wybór
+przechodzi na nowy. Gdy oglądany był inny zestaw (podgląd wybrany ręcznie), zostaje. Oba wyglądy.
+
+Przełącznik w Ustawieniach (w obu wyglądach): „Automatycznie przechodź na wykryty układ monitorów”,
+włączony / wyłączony. Wyłączony: jak dziś, okno zostaje na wybranym zestawie. Do decyzji: stan
+domyślny (propozycja: włączony). Dotyczy tylko tego, co pokazuje okno; przywracanie po zmianie
+monitorów ma osobne ustawienie (`autoRestore`) i się nie zmienia.

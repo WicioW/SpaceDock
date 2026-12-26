@@ -37,14 +37,15 @@ typealias Bars = [String: [Int]]
 
 /// Saved layout turned into the wanted Space IDs per display: saved entries matched by bundle
 /// ID in order (a Space already on that display first, so two windows of one app do not swap
-/// displays; desktops only on their own display). Unsaved desktops go first (where macOS
-/// keeps them, and all of them for a save made before desktops were saved), unsaved apps last.
+/// displays; desktops only on their own display). Spaces not in the save go last, in bar order: a
+/// desktop added with "+" at the end stays there (it used to jump to the front, 2026-12-26). A
+/// display saved without desktops (a save from before they were saved) keeps them first.
 struct LiveSpace: Equatable {
     let id: Int
     let bundle: String          // desktopID for a desktop
     var window: CGWindowID? = nil
     var title = ""
-    var windows: Set<CGWindowID> = []   // a desktop's ordinary windows: which saved desktop it is
+    var windows: [CGWindowID: String] = [:]   // a desktop's ordinary windows (number: app): which saved desktop it is
 }
 
 /// Which live Space goes to each saved place. Strongest evidence first, over all saved places,
@@ -54,8 +55,9 @@ struct LiveSpace: Equatable {
 func targetLayout(current: [String: [LiveSpace]], saved: [String: [Entry]]) -> Bars {
     let (pick, pool) = matchSpaces(current: current, saved: saved)
     var target = Bars(uniqueKeysWithValues: current.keys.map { d in (d, (saved[d] ?? []).indices.compactMap { pick[d]?[$0] }) })
-    for p in pool.reversed() where p.space.bundle == desktopID { target[p.display]!.insert(p.space.id, at: 0) }
-    for p in pool where p.space.bundle != desktopID { target[p.display]!.append(p.space.id) }
+    let noDesktops = { (d: String) in saved[d]?.contains(where: \.isDesktop) != true }
+    for p in pool.reversed() where p.space.bundle == desktopID && noDesktops(p.display) { target[p.display]!.insert(p.space.id, at: 0) }
+    for p in pool where p.space.bundle != desktopID || !noDesktops(p.display) { target[p.display]!.append(p.space.id) }
     return target
 }
 
@@ -72,7 +74,7 @@ func matchSpaces(current: [String: [LiveSpace]], saved: [String: [Entry]])
         // A desktop: the one holding some of its saved windows (desktops are otherwise alike, and
         // taking the first one moved every window to another desktop, 2026-11-30).
         { e, d, p in e.isDesktop && p.display == d && p.space.bundle == desktopID
-            && !p.space.windows.isDisjoint(with: (e.windows ?? []).compactMap(\.window)) },
+            && (e.windows ?? []).contains { w in w.window.map { p.space.windows[$0] == w.bundleID } ?? false } },
         { e, d, p in !e.isDesktop && p.display == d && p.space.bundle == e.bundleID },
         { e, _, p in !e.isDesktop && p.space.bundle == e.bundleID },
     ]
@@ -82,13 +84,30 @@ func matchSpaces(current: [String: [LiveSpace]], saved: [String: [Entry]])
             if let j = pool.firstIndex(where: { rule(saved[d]![i], d, $0) }) { pick[d, default: [:]][i] = pool.remove(at: j).space.id }
         }
     }
-    // Desktops not told apart by their windows: the last free desktops of their display, in saved
-    // order. Desktops not in the save stand first on the bar (`targetLayout`), so the same ones are
-    // taken again next time; the first free ones made every restore move them (2026-11-30).
+    // A desktop whose windows all have new numbers (their apps restarted): the one with the most of
+    // its saved apps (2026-12-26). A tie goes to the first one, as below.
+    for d in saved.keys.sorted() where current[d] != nil {
+        while true {
+            var best: (count: Int, i: Int, j: Int)?
+            for i in saved[d]!.indices where saved[d]![i].isDesktop && pick[d]?[i] == nil {
+                let apps = Set((saved[d]![i].windows ?? []).map(\.bundleID))
+                for j in pool.indices where pool[j].display == d && pool[j].space.bundle == desktopID {
+                    let n = apps.intersection(pool[j].space.windows.values).count
+                    if n > best?.count ?? 0 { best = (n, i, j) }
+                }
+            }
+            guard let best else { break }
+            pick[d, default: [:]][best.i] = pool.remove(at: best.j).space.id
+        }
+    }
+    // Desktops not told apart by their windows: the first free desktops of their display, in saved
+    // order: "+" and Mission Control add new ones at the end. Desktops not in the save go last
+    // (`targetLayout`), so the next restore takes the same ones and moves nothing. The two rules
+    // belong together: extras first with the first free ones moved them at every restore (2026-11-30).
     for d in saved.keys.sorted() where current[d] != nil {
         let need = saved[d]!.indices.filter { saved[d]![$0].isDesktop && pick[d]?[$0] == nil }
         let free = pool.indices.filter { pool[$0].display == d && pool[$0].space.bundle == desktopID }
-        let take = free.count >= need.count ? Array(free.suffix(need.count)) : free
+        let take = Array(free.prefix(need.count))
         for (i, j) in zip(need, take) { pick[d, default: [:]][i] = pool[j].space.id }
         for j in take.sorted(by: >) { pool.remove(at: j) }
     }
@@ -279,12 +298,12 @@ private func moveToDisplay(_ spaceID: Int, _ display: String) -> Bool {
 @discardableResult
 /// Target bars for the live Spaces (`targetLayout` on what SkyLight shows now).
 func liveTarget(saved: Layout, titles: [CGWindowID: String]) -> Bars {
-    let desktopWindowIDs = liveDesktopWindowIDs()
+    let desktopWindows = liveWindowsByDesktop()
     let current = Dictionary(uniqueKeysWithValues: liveDisplays().map { d in
         (d.uuid, d.spaces.compactMap { s in
             s.isFullScreen
                 ? bundleID(s.pid).map { LiveSpace(id: s.id, bundle: $0, window: s.windowID, title: s.windowID.flatMap { titles[$0] } ?? "") }
-                : LiveSpace(id: s.id, bundle: desktopID, windows: desktopWindowIDs[s.id] ?? [])
+                : LiveSpace(id: s.id, bundle: desktopID, windows: desktopWindows[s.id] ?? [:])
         })
     })
     return targetLayout(current: current, saved: saved)

@@ -1412,7 +1412,8 @@ struct PanelZone: View {
                                          trailing: (data.connected && !model.isPreview(data.key) && data.redApps > 1
                                             ? [AnyView(PanelRestoreAll(th: th, count: data.redApps, enabled: !model.busy && model.trusted) { model.restoreNow(openApps: true) })] : [])
                                             + (data.connected && !model.isPreview(data.key) && desktopWindowsSupported
-                                            ? [AnyView(PanelAddDesktop(th: th, enabled: !model.busy) { model.addDesktop(on: m.uuid) })] : [])) { i in
+                                            ? [AnyView(PanelAddDesktop(th: th, enabled: !model.busy) { model.addDesktop(on: m.uuid) })] : []),
+                                         ghost: { i in AnyView(PanelDragPreview(th: th, tile: m.tiles[i], width: { [ds = model.dragState] in ds.frames[m.uuid]?[i]?.width })) }) { i in
                                     tile(m.tiles[i])
                                 }
                                 .padding(.top, 20)
@@ -1464,12 +1465,14 @@ struct PanelZone: View {
         // A full-screen app on screen (not a preview): its window, for the minimize segment.
         let fullScreen = data.connected && !model.isPreview(data.key) && !t.entry.isDesktop
             ? t.space.flatMap { id in model.liveSpaces[data.monitors[picked].uuid]?.first { $0.id == id }?.window } : nil
+        let closable = data.connected ? model.closable(t, on: data.monitors[picked].uuid) : nil
         let keyed = model.kbMonitor == data.monitors[picked].uuid && model.kbTile.map { data.monitors[picked].tiles.indices.contains($0) && data.monitors[picked].tiles[$0].index == t.index } == true
         return PanelTileView(th: th, tile: t, lit: state.hover == t.index,
                              picked: keyed || (model.kbTile == nil && t.space != nil && t.space == model.pickedSpace), keyed: keyed,
                              open: openable ? { model.restoreNow(openApps: true, only: t.entry.bundleID) } : nil,
                              openEnabled: !model.busy && model.trusted,
-                             minimize: fullScreen.map { w in { model.minimizeFullScreen(w) } }, display: data.monitors[picked].uuid)
+                             minimize: fullScreen.map { w in { model.minimizeFullScreen(w) } },
+                             close: closable.map { id in { model.closeDesktop(id) } }, display: data.monitors[picked].uuid)
             .anchorPreference(key: PanelTileBounds.self, value: .bounds) { [t.index: $0] }
             .onHover { inside in
                 state.point(t.index, inside)
@@ -1487,6 +1490,7 @@ struct PanelZone: View {
                     Button("Otwórz apkę") { model.restoreNow(openApps: true, only: t.entry.bundleID) }
                 }
                 if let w = fullScreen { Button(String(localized: "Zminimalizuj okno: \(t.entry.app)")) { model.minimizeFullScreen(w) } }
+                if let closable, !model.busy && model.trusted { Button("Zamknij puste biurko") { model.closeDesktop(closable) } }
             }
     }
 
@@ -1571,7 +1575,14 @@ struct PanelTileView: View {
     var open: (() -> Void)? = nil   // a missing app: the end of the bar is a button that opens it
     var openEnabled = true
     var minimize: (() -> Void)? = nil   // a full-screen app on screen: under the pointer the end of the bar minimizes it
-    private var minimizing: Bool { lit && minimize != nil && open == nil }
+    var close: (() -> Void)? = nil   // an empty desktop: under the pointer the end of the bar closes it (the normal look's ✕)
+    /// What the end of the bar does now, if anything.
+    private var segment: (kind: Segment, action: () -> Void)? {
+        if let open { return (.open, open) }
+        guard lit else { return nil }
+        return minimize.map { (.minimize, $0) } ?? close.map { (.close, $0) }
+    }
+    private enum Segment { case open, minimize, close }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var display = ""
@@ -1606,11 +1617,11 @@ struct PanelTileView: View {
                 }
                     .foregroundStyle(nameColor)
                     .opacity(empty ? 0.6 : 1)
-                    .padding(.leading, 8).padding(.trailing, open == nil && !minimizing ? 8 : 30)   // the name ends 6 pt before the segment
+                    .padding(.leading, 8).padding(.trailing, segment == nil ? 8 : 30)   // the name ends 6 pt before the segment
                     .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
                     .background(bar)
                     .overlay(alignment: .trailing) {
-                        if let open { openSegment(open) } else if minimizing, let minimize { openSegment(minimize, minus: true) }
+                        if let segment { endSegment(segment.kind, segment.action) }
                     }
                     .overlay(Rectangle().stroke(keyed ? (th.e == .white ? th.k : .white) : tile.ring(th), lineWidth: 2).padding(-3).opacity(lit || picked ? 1 : 0))   // 2 pt, 2 pt off the bar
                 HStack(spacing: 6) {
@@ -1638,15 +1649,25 @@ struct PanelTileView: View {
 
     /// Design RO variant A: the last 24 pt of the bar, inside its outline, tilted with it. Black
     /// over the stripes, a 1.5 pt line on the left, a drawn arrow; hover inverts like every panel
-    /// button; disabled dims the arrow only. `minus`: the same segment in the bar's color with a
-    /// dash, minimizing a full-screen app (the normal look's yellow button), shown under the pointer.
-    private func openSegment(_ action: @escaping () -> Void, minus: Bool = false) -> some View {
+    /// button; disabled dims the arrow only. The same segment in the bar's color, shown under the
+    /// pointer: a dash minimizes a full-screen app (the normal look's yellow button), a ✕ closes an
+    /// empty desktop.
+    private func endSegment(_ kind: Segment, _ action: @escaping () -> Void) -> some View {
         let inset: CGFloat = tile.state == .missing ? 1.5 : 2
-        let color = minus ? th.k : th.e, enabled = minus || openEnabled
+        let color = kind == .open ? th.e : kind == .close && tile.state != .ok ? th.w : th.k
+        let enabled = kind == .minimize || openEnabled
+        let label = switch kind {
+        case .open: String(localized: "Otwórz apkę")
+        case .minimize: String(localized: "Zminimalizuj okno: \(tile.entry.app)")
+        case .close: String(localized: "Zamknij puste biurko")
+        }
         return Button(action: action) { PanelHot(enabled: enabled) { hot in
             Group {
-                if minus { Rectangle().fill(hot ? Color.black : color).frame(width: 10, height: 1.8) }
-                else { PanelOpenArrow().stroke(hot ? Color.black : color, style: StrokeStyle(lineWidth: 1.8, lineCap: .square)) }
+                switch kind {
+                case .minimize: Rectangle().fill(hot ? Color.black : color).frame(width: 10, height: 1.8)
+                case .open: PanelOpenArrow().stroke(hot ? Color.black : color, style: StrokeStyle(lineWidth: 1.8, lineCap: .square))
+                case .close: PanelCross().stroke(hot ? Color.black : color, style: StrokeStyle(lineWidth: 1.8, lineCap: .square))
+                }
             }
                 .frame(width: 11, height: 11)
                 .opacity(enabled ? 1 : 0.35)
@@ -1658,10 +1679,10 @@ struct PanelTileView: View {
         .buttonStyle(.plain)
         .allowsHitTesting(enabled)   // not .disabled: that would dim the black and the line too
         .accessibilityAddTraits(enabled ? [] : .isStaticText)
-        .accessibilityLabel(minus ? String(localized: "Zminimalizuj okno: \(tile.entry.app)") : String(localized: "Otwórz apkę"))
+        .accessibilityLabel(label)
         .frame(width: 24 - inset)
         .padding([.top, .bottom, .trailing], inset)
-        .help(minus ? String(localized: "Zminimalizuj okno: \(tile.entry.app)") : String(localized: "Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)"))
+        .help(kind == .open ? String(localized: "Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)") : label)
     }
 
     /// State by shape, not only color: full bar, outline, excess color, outline with running stripes.
@@ -1675,6 +1696,24 @@ struct PanelTileView: View {
             if empty { Rectangle().strokeBorder(th.k.opacity(0.6), lineWidth: 1) }
             else if tile.entry.isDesktop { Rectangle().strokeBorder(plaque, lineWidth: 2) } else { PanelScanned(color: th.k) }
         }
+    }
+}
+
+/// What follows the pointer while a neon tile is dragged: the tile itself, as wide as in the grid,
+/// on the panel's black. `width` is asked when the drag starts (frames come after the first layout).
+struct PanelDragPreview: View {
+    let th: PanelTheme
+    let tile: PanelTile
+    let width: () -> CGFloat?
+
+    var body: some View {
+        PanelTileView(th: th, tile: tile)
+            .environment(\.panelStill, true)
+            .frame(width: width() ?? 124)
+            .padding(EdgeInsets(top: 14, leading: 8, bottom: 4, trailing: 8))   // the tilted bar rises past the top right corner
+            .background(Color.black)
+            .overlay(Rectangle().strokeBorder(th.k, lineWidth: 1))
+            .environment(\.colorScheme, .dark)
     }
 }
 
@@ -1932,6 +1971,17 @@ struct PanelOpenArrow: Shape {
         var p = Path()
         p.move(to: CGPoint(x: x(2), y: y(8))); p.addLine(to: CGPoint(x: x(8), y: y(2)))
         p.move(to: CGPoint(x: x(3.6), y: y(2))); p.addLine(to: CGPoint(x: x(8), y: y(2))); p.addLine(to: CGPoint(x: x(8), y: y(6.4)))
+        return p
+    }
+}
+
+/// The ✕ that closes an empty desktop, drawn as strong as the arrow.
+struct PanelCross: Shape {
+    func path(in r: CGRect) -> Path {
+        let b = r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2)
+        var p = Path()
+        p.move(to: CGPoint(x: b.minX, y: b.minY)); p.addLine(to: CGPoint(x: b.maxX, y: b.maxY))
+        p.move(to: CGPoint(x: b.minX, y: b.maxY)); p.addLine(to: CGPoint(x: b.maxX, y: b.minY))
         return p
     }
 }
@@ -3226,7 +3276,7 @@ struct PanelSettingsWindow: View {
 
     private var appGroups: [LineGroup] {
         var lines = [onOff(U("Uruchamiaj przy logowaniu") + " " + J("起動"), model.loginItem) { model.setLoginItem($0) }]
-        if Updates.controller != nil {
+        if Updates.updater != nil {
             lines.append(onOff(U("Sprawdzaj aktualizacje automatycznie") + " " + J("更新"), autoUpdates) { Updates.setAutomaticChecks($0) })
             lines.append(Line(label: U("Aktualizacje"), kind: .button(String(localized: "Sprawdź teraz"), { Updates.check() })))
         }
@@ -3526,6 +3576,7 @@ struct PanelDeleteSheet: View {
 /// `-shotLayout N`: look at layout N of the set (a preview when it is not the selected one);
 /// `-shotRowMenu YES`: with its ⋯ open; `-shotDemo <file>`: made-up monitors (Model.demo);
 /// `-shotKeys "2,1,Nie otwarte"`: monitor 2 framed, its first Space picked, with that note.
+/// `-shotDrag YES`: what follows the pointer while each tile is dragged (neon).
 /// `-shotKeys "monitor[,tile[,note]]"` (1-based): the keyboard state for panel-shot.
 private func shotKeys(_ model: Model) {
     guard let k = UserDefaults.standard.string(forKey: "shotKeys") else { return }
@@ -3561,7 +3612,10 @@ func panelShot(_ args: [String]) {
     let host = NSHostingView(rootView: Group {
         if let banner { PanelRestoreBanner(warning: banner == "warn", info: BannerInfo(name: UserDefaults.standard.string(forKey: "shotBannerName") ?? "Wieczór", switched: true, opening: banner == "open",
                                                                        problems: banner == "result" ? 2 : nil)) }
-        else if normal { ContentView().background(Color(nsColor: .windowBackgroundColor)) } else { PanelView() } }   // the window's background, which the bitmap leaves out
+        else if UserDefaults.standard.bool(forKey: "shotDrag") {
+            let th = PanelTheme.number(UserDefaults.standard.integer(forKey: PanelKey.theme))
+            VStack(spacing: 10) { ForEach(Array(PanelData(model, key: model.selection ?? model.current).tiles.enumerated()), id: \.offset) { PanelDragPreview(th: th, tile: $0.element, width: { 150 }) } }
+        } else if normal { ContentView().background(Color(nsColor: .windowBackgroundColor)) } else { PanelView() } }   // the window's background, which the bitmap leaves out
         .environmentObject(model).environment(\.colorScheme, normal && !dark ? .light : .dark))
     window.contentView = host
     if UserDefaults.standard.bool(forKey: "shotKey") {   // a real, active window on screen: the list animates and highlights as when clicked

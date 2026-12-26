@@ -86,6 +86,7 @@ final class Guide {
     private var shown: [Int] = []   // the steps of this run: the permission step only without the permission
     private var panelWasOn = false
     private var watch: Set<AnyCancellable> = []
+    private var then: (() -> Void)?   // once, when this run ends (skipped too)
 
     /// First launch: once, ever (Skip and Not Now count too, as Apple's HIG asks).
     func showOnce(_ model: Model) {
@@ -102,8 +103,9 @@ final class Guide {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start(model) }
     }
 
-    func start(_ model: Model, at first: Int = 0, steps: [Step]? = nil) {
+    func start(_ model: Model, at first: Int = 0, steps: [Step]? = nil, then: (() -> Void)? = nil) {
         self.model = model
+        self.then = then
         run = steps ?? self.steps
         news = steps != nil
         shown = run.indices.filter { run[$0].anchor != .permission || !model.trusted || first == $0 }
@@ -204,6 +206,9 @@ final class Guide {
         watch = []
         if panelWasOn { UserDefaults.standard.set(true, forKey: PanelKey.on); panelWasOn = false }
         if UserDefaults.standard.string(forKey: "guideShot") != nil { NSApp.terminate(nil) }
+        let ended = then
+        then = nil
+        ended?()
     }
 }
 

@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 // plus a menu bar icon. Reading and saving need no Accessibility; restore and the watcher do.
 
 let logFile = movedFromOldName("spaces-layout.log", "SpaceDock.log", in: "Library/Logs")
-let supportURL = URL(string: "https://ko-fi.com/wiciow")!   // menu bar, Settings (both looks), README
+let supportURL = URL(string: "https://ko-fi.com/wiciow")!   // menu bar, Settings (both looks), support window, README
+let repoURL = URL(string: "https://github.com/WicioW/SpaceDock")!   // support window
 
 private let languages = ["pl", "en", "es", "zh-Hans"]
 
@@ -62,6 +63,7 @@ struct ScreenInfo: Codable, Equatable {
     var name: String
     var x: Double
     var builtin: Bool
+    var y: Double? = nil   // top edge, down from the main monitor's top (saved since 2026-12-17)
 }
 
 /// Names and positions of monitors seen so far, so a disconnected monitor still has a name.
@@ -257,6 +259,15 @@ final class Model: ObservableObject {
         }
     }
 
+    /// The Space of an empty desktop tile that gets a ✕ (both looks): of the layout on screen, not
+    /// its monitor's only desktop (macOS keeps one).
+    func closable(_ tile: PanelTile, on display: String) -> Int? {
+        guard tile.entry.isDesktop, let id = tile.space, !isPreview(selection ?? current),
+              !liveWindows.contains(where: { $0.space == id }),
+              (liveSpaces[display] ?? []).filter({ $0.bundle == desktopID }).count > 1 else { return nil }
+        return id
+    }
+
     func closeDesktop(_ id: Int) {
         guard trusted, !busy else { NSSound.beep(); return }
         busy = true
@@ -388,6 +399,12 @@ final class Model: ObservableObject {
         guard shown || always else { return }
         // Minimized ones too, marked (`isOrderedIn` is read for every window anyway): a desktop with
         // only minimized windows is not empty (its tile showed none and offered ✕, 2026-12-14).
+        // A swipe held halfway stands still, so two reads agree on windows slid aside
+        // (SLSManagedDisplayIsAnimating stays false for a swipe, probe 2026-12-17).
+        if DockSwipe.on {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.refreshWindows() }
+            return
+        }
         let windows = liveDesktopWindows(liveDisplays(), titles: false, minimized: .include)
         if windows == pendingWindows, windows != liveWindows { liveWindows = windows }
         pendingWindows = windows
@@ -400,6 +417,7 @@ final class Model: ObservableObject {
     func refresh() {
         let t = AXIsProcessTrusted()
         if t != trusted { trusted = t }
+        if t { DockSwipe.listen() }
         if t, watcher == nil {
             watcher = startWatch(autoSave: { UserDefaults.standard.bool(forKey: "autoSave") },
                                  autoRestore: { UserDefaults.standard.object(forKey: "autoRestore") as? Bool ?? true },
@@ -415,11 +433,11 @@ final class Model: ObservableObject {
         // only; a restore also uses titles, which matters only for two windows of one app after a restart.
         if !windowsShown { refreshWindows(always: true) }   // the 0.5 s poll rests while no window of ours is shown
         let displaysNow = liveDisplays(), windows = pendingWindows
-        let windowIDs = Dictionary(grouping: windows, by: \.space).mapValues { Set($0.map(\.id)) }
+        let byDesktop = windowsByDesktop(windows)
         let spaces = Dictionary(uniqueKeysWithValues: displaysNow.map { d in
             (d.uuid, d.spaces.compactMap { s -> LiveSpace? in
                 s.isFullScreen ? bundleID(s.pid).map { LiveSpace(id: s.id, bundle: $0, window: s.windowID) }
-                    : s.isSplitView ? nil : LiveSpace(id: s.id, bundle: desktopID, windows: windowIDs[s.id] ?? [])
+                    : s.isSplitView ? nil : LiveSpace(id: s.id, bundle: desktopID, windows: byDesktop[s.id] ?? [:])
             })
         })
         if spaces != liveSpaces { liveSpaces = spaces }
@@ -430,7 +448,8 @@ final class Model: ObservableObject {
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
                   let u = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { continue }
             s[CFUUIDCreateString(nil, u) as String] =
-                ScreenInfo(name: screen.localizedName, x: screen.frame.minX, builtin: CGDisplayIsBuiltin(id) != 0)
+                ScreenInfo(name: screen.localizedName, x: screen.frame.minX, builtin: CGDisplayIsBuiltin(id) != 0,
+                           y: (NSScreen.screens.first?.frame.maxY ?? 0) - screen.frame.maxY)
         }
         if s != screens { screens = s; try? JSONEncoder().encode(s).write(to: screensFile) }
     }
@@ -490,10 +509,13 @@ final class Model: ObservableObject {
         Set(sets.keys).union([current]).sorted { ($0.split(separator: "+").count, $0) < ($1.split(separator: "+").count, $1) }
     }
 
-    // ponytail: monitors drawn left to right by x only; a monitor above or below the laptop
-    // still lands in the row. Use the y position too if that layout ever matters.
-    func displays(_ key: String) -> [String] {
-        key.split(separator: "+").map(String.init).sorted { (screens[$0]?.x ?? 0) < (screens[$1]?.x ?? 0) }
+    /// Monitors left to right as in macOS; one above another (same x) top first.
+    /// `stacked`: top to bottom, for "Monitory: jeden pod drugim".
+    func displays(_ key: String, stacked: Bool = false) -> [String] {
+        key.split(separator: "+").map(String.init).sorted { a, b in
+            let p = { (u: String) in (x: self.screens[u]?.x ?? 0, y: self.screens[u]?.y ?? 0) }
+            return stacked ? (p(a).y, p(a).x) < (p(b).y, p(b).x) : (p(a).x, p(a).y) < (p(b).x, p(b).y)
+        }
     }
 
     func name(_ uuid: String) -> String {
@@ -994,7 +1016,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)   // LSUIElement: starts with no Dock icon or app menu
         resetStaleAccessibility()
-        _ = Updates.controller   // starts the daily update check (and one at launch, UpdateNotice)
+        UpdateBanner.watchMenus()
+        _ = Updates.updater   // starts the daily update check (and one at launch, UpdateNotice)
         // `-bannerTest warn|info|open`: the restore banner at once and for good (until the app
         // quits), to look at it and its animation; the look follows the panel setting.
         if let test = UserDefaults.standard.string(forKey: "bannerTest") {
@@ -1057,13 +1080,10 @@ struct MenuContent: View {
     @AppStorage(UpdateNotice.key) private var found = ""
 
     var body: some View {
-        // A waiting update first, with a green dot (the blue icon's explanation); the plain check
-        // sits at the bottom, by the version.
+        // A waiting update first (the blue icon's explanation), drawn as a blue banner by
+        // UpdateBanner; the plain check sits at the bottom, by the version.
         if let v = Updates.newer(found) {
-            Button { Updates.check() } label: {
-                Image(nsImage: Self.greenDot)
-                Text("Zainstaluj wersję \(v)…")
-            }
+            Button(UpdateBanner.title(v)) { Updates.install() }
             Divider()
         }
         // Next, so the orange menu bar icon is explained where the menu opens: an orange triangle
@@ -1170,14 +1190,6 @@ struct MenuContent: View {
             .withSymbolConfiguration(.init(paletteColors: [.systemOrange])) ?? NSImage()
         t.isTemplate = false
         return t
-    }()
-
-    /// The green "update waiting" dot, colored the same way as the cup.
-    static let greenDot: NSImage = {
-        let dot = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(paletteColors: [.systemGreen])) ?? NSImage()
-        dot.isTemplate = false
-        return dot
     }()
 }
 
@@ -1443,6 +1455,7 @@ struct SettingsPanel: View {
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
     @AppStorage("restoreWindows") private var restoreWindows = true
+    @AppStorage("monitorsStacked") private var monitorsStacked = false
     @AppStorage("layoutHotkeyMode") private var layoutHotkeyMode = "move"
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""
     @ObservedObject private var hotkeys = Hotkeys.shared
@@ -1635,6 +1648,11 @@ struct SettingsPanel: View {
                 .pickerStyle(.segmented)
                 .disabled(!panelOn)
             }
+            Picker("Monitory", selection: $monitorsStacked) {
+                Text("Obok siebie").tag(false)
+                Text("Jeden pod drugim").tag(true)
+            }
+            .disabled(panelOn)   // the neon look has its own bars
         }
     }
 
@@ -1643,7 +1661,7 @@ struct SettingsPanel: View {
             Toggle("Uruchamiaj przy logowaniu", isOn: Binding(get: { model.loginItem }, set: { model.setLoginItem($0) }))
             AutoUpdateToggle()
             LabeledContent("Aktualizacje") {
-                Button("Sprawdź teraz") { Updates.check() }.disabled(Updates.controller == nil)
+                Button("Sprawdź teraz") { Updates.check() }.disabled(Updates.updater == nil)
             }
             LabeledContent {
                 Button("Pokaż przewodnik") {
@@ -1728,6 +1746,7 @@ struct SidebarStatus: View {
 
 struct ProfileView: View {
     @EnvironmentObject var model: Model
+    @AppStorage("monitorsStacked") private var stacked = false
     let key: String
 
     var body: some View {
@@ -1752,9 +1771,13 @@ struct ProfileView: View {
             if let viewed {
                 // The panel look's states (ok, moved, missing, …): one computation for both looks.
                 let data = PanelData(model, key: key, layout: viewed.layout)
-                HStack(alignment: .top, spacing: 16) {
-                    ForEach(data.monitors, id: \.uuid) { m in
-                        MonitorView(uuid: m.uuid, name: model.name(m.uuid), tiles: m.tiles, connected: key == model.current)
+                let order = model.displays(key, stacked: stacked)
+                let monitors = data.monitors.sorted { (order.firstIndex(of: $0.uuid) ?? 0) < (order.firstIndex(of: $1.uuid) ?? 0) }
+                // Side by side as in macOS, or one under another with a row of apps each (Mission Control's bar).
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                layout {
+                    ForEach(monitors, id: \.uuid) { m in
+                        MonitorView(uuid: m.uuid, name: model.name(m.uuid), tiles: m.tiles, connected: key == model.current, row: stacked)
                     }
                 }
                 if !preview, key == model.current, data.redApps > 1 {
@@ -2209,6 +2232,21 @@ struct MonitorView: View {
     /// The layout on screen (not a preview), on macOS with desktops through SkyLight: a "+" tile.
     private var addable: Bool { connected && desktopWindowsSupported && !model.isPreview(model.selection ?? model.current) }
     var connected = false
+    var row = false   // "jeden pod drugim": one row of tiles, scrolled sideways, as Mission Control's bar
+
+    /// The tiles of the monitor; in a row (`row`) they scroll sideways.
+    @ViewBuilder private var grid: some View {
+        DragGrid(ds: model.dragState, display: uuid, tiles: tiles, minWidth: row ? 140 : 120, oneRow: row,
+                 preview: model.isPreview(model.selection ?? model.current), pad: 10,
+                 trailing: addable ? [AnyView(AddDesktopTile(display: uuid, minHeight: tallest.h))] : []) { i in
+            let t = tiles[i]
+            VStack(spacing: 4) {
+                SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid, minHeight: tallest.h)
+                if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
+            }
+        }
+        .onPreferenceChange(TileHeight.self) { h in tallest.h = max(96, h) }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -2218,16 +2256,7 @@ struct MonitorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(10)
                 } else {
                     // The padding is part of the drop target: the whole gray box takes the tile.
-                    DragGrid(ds: model.dragState, display: uuid, tiles: tiles, minWidth: 120,
-                             preview: model.isPreview(model.selection ?? model.current), pad: 10,
-                             trailing: addable ? [AnyView(AddDesktopTile(display: uuid, minHeight: tallest.h))] : []) { i in
-                        let t = tiles[i]
-                        VStack(spacing: 4) {
-                            SpaceTile(index: i + 1, tile: t, keyed: model.kbMonitor == uuid && model.kbTile == i, display: uuid, minHeight: tallest.h)
-                            if t.hasWindowList, model.openDesktops.contains("\(uuid)#\(i)") { WindowList(windows: t.windows) }
-                        }
-                    }
-                    .onPreferenceChange(TileHeight.self) { h in tallest.h = max(96, h) }
+                    if row { ScrollView(.horizontal) { grid } } else { grid }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
@@ -2327,11 +2356,13 @@ struct DragGrid<Cell: View>: View {
     let display: String
     let tiles: [PanelTile]
     let minWidth: CGFloat
+    var oneRow = false
     let preview: Bool
     var holeColor: Color = .accentColor
     var holeRadius: CGFloat = 8
     var pad: CGFloat = 0
     var trailing: [AnyView] = []   // after the last tile, not draggable ("Przywróć wszystkie", the "+")
+    var ghost: ((Int) -> AnyView)? = nil   // what follows the pointer for tile i, nil: `TileDragPreview`
     @ViewBuilder let cell: (Int) -> Cell
 
     private var here: Bool { ds.target?.display == display }
@@ -2339,14 +2370,14 @@ struct DragGrid<Cell: View>: View {
     private var order: [Int] { dragOrder(count: tiles.count, from: from, to: here ? ds.target?.place : nil) }
 
     var body: some View {
-        AdaptiveGrid(minWidth: minWidth) {
+        AdaptiveGrid(minWidth: minWidth, oneRow: oneRow) {
             ForEach(order, id: \.self) { i in
                 if i < 0 {   // a tile from another monitor lands here
                     let size = ds.drag.flatMap { ds.frames[$0.display]?[$0.tile]?.size } ?? CGSize(width: minWidth, height: 96)
                     DropHole(color: holeColor, radius: holeRadius).frame(height: size.height)
                 } else {
                     cell(i).modifier(TileDragDrop(ds: ds, display: display, tiles: tiles, i: i, preview: preview,
-                                                  holeColor: holeColor, holeRadius: holeRadius))
+                                                  holeColor: holeColor, holeRadius: holeRadius, ghost: ghost))
                 }
             }
             ForEach(trailing.indices, id: \.self) { trailing[$0] }
@@ -2363,6 +2394,7 @@ struct DragGrid<Cell: View>: View {
 /// row hung out of the monitor's box (2026-12-17).
 struct AdaptiveGrid: SwiftUI.Layout {
     let minWidth: CGFloat
+    var oneRow = false   // every cell in one row, `minWidth` each (the row scrolls sideways)
     var spacing: CGFloat = 8
 
     static func columns(_ width: CGFloat, minWidth: CGFloat, spacing: CGFloat) -> Int {
@@ -2370,15 +2402,15 @@ struct AdaptiveGrid: SwiftUI.Layout {
     }
     /// Column width and each row's height.
     private func rows(_ width: CGFloat, _ subviews: LayoutSubviews) -> (n: Int, w: CGFloat, heights: [CGFloat]) {
-        let n = Self.columns(width, minWidth: minWidth, spacing: spacing)
-        let w = max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
+        let n = oneRow ? max(1, subviews.count) : Self.columns(width, minWidth: minWidth, spacing: spacing)
+        let w = oneRow ? minWidth : max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
         let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }
         return (n, w, stride(from: 0, to: h.count, by: n).map { h[$0..<min($0 + n, h.count)].max() ?? 0 })
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minWidth
         let r = rows(width, subviews)
-        return CGSize(width: width, height: r.heights.reduce(0, +) + spacing * CGFloat(max(0, r.heights.count - 1)))
+        return CGSize(width: oneRow ? CGFloat(r.n) * (r.w + spacing) - spacing : width, height: r.heights.reduce(0, +) + spacing * CGFloat(max(0, r.heights.count - 1)))
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         let r = rows(bounds.width, subviews)
@@ -2452,6 +2484,7 @@ struct TileDragDrop: ViewModifier {
     let preview: Bool
     var holeColor: Color = .accentColor
     var holeRadius: CGFloat = 8
+    var ghost: ((Int) -> AnyView)? = nil
 
     private var tile: PanelTile { tiles[i] }
 
@@ -2476,7 +2509,7 @@ struct TileDragDrop: ViewModifier {
                     let d = Model.TileDrag(space: preview ? nil : tile.space, display: display, tile: i)
                     DispatchQueue.main.async { model.startDrag(d) }
                     return NSItemProvider(object: "spacedock-space:\(tile.space ?? 0)" as NSString)
-                } preview: { TileDragPreview(tile: tile) }
+                } preview: { if let ghost { ghost(i) } else { TileDragPreview(tile: tile) } }
             } else {
                 shown
             }
@@ -2489,7 +2522,7 @@ struct TileDragDrop: ViewModifier {
     }
 }
 
-/// What follows the pointer while a tile is dragged: its icon and name.
+/// What follows the pointer while a tile is dragged (normal look): its icon and name. Neon: `PanelDragPreview`.
 struct TileDragPreview: View {
     let tile: PanelTile
     var body: some View {
@@ -2555,12 +2588,6 @@ struct SpaceTile: View {
     private var fullScreenWindow: CGWindowID? {
         guard !entry.isDesktop, !preview, let id = tile.space else { return nil }
         return model.liveSpaces[display]?.first { $0.id == id }?.window
-    }
-    /// An empty desktop of the layout on screen that is not its monitor's only one (macOS keeps one).
-    private var closable: Bool {
-        guard entry.isDesktop, let id = tile.space, !model.isPreview(model.selection ?? model.current),
-              !model.liveWindows.contains(where: { $0.space == id }) else { return false }
-        return (model.liveSpaces[display] ?? []).filter { $0.bundle == desktopID }.count > 1
     }
 
     var body: some View {
@@ -2645,7 +2672,7 @@ struct SpaceTile: View {
                 .disabled(model.busy || !model.trusted)
                 .help("Otwórz, włącz pełny ekran i ustaw jak w zapisie (przywraca cały układ)")
                 .accessibilityLabel("Otwórz apkę")
-            } else if let id = tile.space, closable {
+            } else if let id = model.closable(tile, on: display) {
                 // An empty desktop on screen, not its monitor's only one: ✕ closes it (Mission Control's ✕).
                 Button { model.closeDesktop(id) } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(.secondary)

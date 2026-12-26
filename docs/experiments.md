@@ -330,6 +330,13 @@ od razu na pasku, `bridgedMoveSpace` stawia je na końcu paska wybranego monitor
 nie działa jak na każde biurko. `addDesktops` idzie tędy (`addDesktopsDirect`), „+” w Mission Control
 zostaje zapasem.
 
+### P15 ⚠️ Wykrywanie przesuwania biurek trzema palcami (2026-12-17)
+
+`SLSManagedDisplayIsAnimating` zwraca fałsz przez cały gest, także przy palcach trzymanych w połowie,
+więc się nie nadaje. Działa nasłuch gestu Docka (`DockSwipe`): `CGEventTap` tylko do odczytu, zdarzenia
+29 i 30, pole 55 = 30 (typ), 110 = 23 (gest Docka), 132 = faza (1, 2 trwa; 4, 8 koniec), pola jak w
+`dockswipe.c` z Multiverse. Sprawdzone na laptopie; na zewnętrznych monitorach z gładzikiem jeszcze nie.
+
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.
 - **AeroSpace / własne wirtualne biurka:** rezygnacja z przestrzeni macOS i pełnego ekranu.

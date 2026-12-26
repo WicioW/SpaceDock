@@ -136,8 +136,8 @@ przenosi cudze okno na inne biurko w ~80 ms, bez SIP i bez Mission Control (macO
   menu, bez SpaceDock, bez okien na wszystkich biurkach.
 - Q3: dopasowanie jak dla pełnego ekranu: numer okna, potem apka + tytuł, potem apka.
 - Q4: okna spoza zapisu zostają, gdzie są („Zostaw / Schowaj” dalej tylko dla pełnego ekranu).
-- Q5: brakujące biurko SpaceDock tworzy (`SLSBridgedSpaceCreateOperation`, do testu); zapas:
-  okna na ostatnie biurko tego monitora.
+- Q5: brakujące biurko SpaceDock tworzy (`SLSBridgedSpaceCreateOperation`; ✅ 2026-12-15, P14 w
+  docs/experiments.md: działa na laptopie i na dwóch monitorach); zapas: „+” w Mission Control.
 - Q6: tylko macOS 26+; na starszych jak dziś, w ustawieniach dopisek.
 - Q7: ustawienie „Przywracaj też okna na biurkach”, domyślnie włączone na 26+.
 - Q8: kafelek biurka = miniatura ułożenia okien z małymi ikonami apek, do 4; przy więcej lista
@@ -183,17 +183,31 @@ dokumentacja, test na prawdziwym odłączeniu monitora.
 
 ## Kolejność apek w podglądzie monitora (2026-12-13)
 
-- (2026-12-14, do testu na prawdziwym oknie) Przeciąganie kafelków jak w Mission Control: przestawia przestrzenie od razu
+- ✅ (2026-12-14, sprawdzone na dwóch monitorach 2026-12-26) Przeciąganie kafelków jak w Mission Control: przestawia przestrzenie od razu
   (Bezpośrednio), także między monitorami; zapis tylko przez „Zapisz”; tylko układ na ekranie,
   czerwone kafelki nie. Opis: docs/app.md, „Przeciąganie kafelków”. Po pierwszym teście (migotanie,
   podpisy „Przestawione › N” w kolejności zapisu): kafelki w kolejności z ekranu, „Przestawione z N”,
-  rozsuwanie liczone od ramek sprzed przeciągania; kolejny test na prawdziwym oknie jeszcze przed nami.
+  rozsuwanie liczone od ramek sprzed przeciągania. Zostało: przeciąganie z laptopa i na laptopa.
 
-## Układ monitorów: obok siebie albo jeden pod drugim (2026-12-17) — pomysł
+## Układ monitorów: obok siebie albo jeden pod drugim (2026-12-17)
 
-- Teraz: monitory obok siebie, od lewej do prawej jak w ustawieniach macOS, w każdym siatka kafelków.
-- Opcja w Ustawieniach: drugi układ, monitory jeden pod drugim (od góry do dołu), a w każdym jeden
-  rząd apek w linii, jak pasek u góry Mission Control.
-- Przy tym sprawdzić monitory ustawione w macOS jeden nad drugim (nie tylko z lewej albo z prawej).
-  Dziś `Model.displays` sortuje tylko po x, a `ScreenInfo` nie zapisuje y: monitor nad laptopem
-  (to samo x) staje w rzędzie w przypadkowej kolejności. Do sprawdzenia: render i prawdziwe monitory.
+✅ (2026-12-26) Zrobione i sprawdzone na DELL G3223Q + PL2779Q, także ustawionych w macOS góra-dół.
+Opis: docs/app.md. Niżej założenia, od których wyszliśmy.
+
+Dziś (zwykły wygląd): monitory obok siebie, od lewej do prawej jak w ustawieniach macOS, w każdym
+siatka kafelków (kolumny, ile się zmieści, potem kolejny rząd).
+
+Pomysł: w Ustawieniach wybór „Monitory: obok siebie / jeden pod drugim”.
+- **Obok siebie** (domyślnie, jak dziś): monitory w kolejności z macOS.
+- **Jeden pod drugim**: każdy monitor to pełnej szerokości pas, jeden pod drugim, a w nim jeden rząd
+  apek w linii od lewej do prawej, jak pasek przestrzeni u góry Mission Control (Biurko 1, Biurko 2,
+  apki pełnoekranowe…). Nazwa monitora nad pasem albo przy nim. Za dużo apek na szerokość okna:
+  rząd przewija się w bok (jak w Mission Control kafelki nie zawijają się do drugiego rzędu).
+- W obu: „+ Nowe biurko” na końcu rzędu monitora, przeciąganie kafelków, otwierana lista okien
+  biurka, „Przywróć wszystkie” jak dziś; podgląd niepodłączonego zestawu tak samo.
+- Neon bez zmian (ma własny układ z paskami).
+
+Kolejność monitorów: dziś `Model.displays` sortuje tylko po x, a `ScreenInfo` nie zapisuje y.
+Monitor ustawiony w macOS nad albo pod laptopem (to samo x) staje w rzędzie w przypadkowej
+kolejności. Zapisać też y: obok siebie sortować po x (przy równym x po y), jeden pod drugim po y
+(od góry; przy równym y po x). Sprawdzić renderem i na prawdziwych monitorach ustawionych góra-dół.

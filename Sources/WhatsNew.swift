@@ -39,11 +39,10 @@ enum WhatsNew {
     static var from: String?
     private static var popover: NSPopover?
 
-    /// Show on this launch? Only after an update to a version with an entry. Without a remembered
-    /// version (before 0.6.0 nothing kept it) a known user is updating, anyone else is new: the
-    /// guide is theirs instead.
-    static func due(current: String, last: String?, knownUser: Bool, hasEntry: Bool) -> Bool {
-        hasEntry && last != current && (last != nil || knownUser)
+    /// The first launch after an update? Without a remembered version (before 0.6.0 nothing kept
+    /// it) a known user is updating, anyone else is new: the guide is theirs instead.
+    static func updated(current: String, last: String?, knownUser: Bool) -> Bool {
+        last.map { Updates.isNewer(current, than: $0) } ?? knownUser
     }
 
     /// At launch, before `Guide.showOnce` marks the guide as shown (that flag tells a new install).
@@ -52,26 +51,36 @@ enum WhatsNew {
         guard let v = version, d.string(forKey: "shotDemo") == nil, d.string(forKey: "guideShot") == nil else { return }
         let last = d.string(forKey: lastKey)
         d.set(v, forKey: lastKey)
-        guard due(current: v, last: last, knownUser: d.bool(forKey: Guide.shownKey) || !model.sets.isEmpty, hasEntry: entries[v] != nil) else { return }
+        guard updated(current: v, last: last, knownUser: d.bool(forKey: Guide.shownKey) || !model.sets.isEmpty) else { return }
         from = last
-        log("Co nowego: \(last ?? "?") → \(v)")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { show(model) }   // after the window and the menu bar icon are up
+        log("Aktualizacja: \(last ?? "?") → \(v)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {   // after the window and the menu bar icon are up
+            // One at a time: the support window waits until What's New (and its steps) is closed.
+            if entries[v] != nil { show(model, then: SupportWindow.show) } else { SupportWindow.show() }
+        }
     }
 
     /// The bubble at the menu bar icon; at the window's title when the icon cannot be found
     /// (hidden by the system, or behind the notch).
-    static func show(_ model: Model, done: ((NSPopover) -> Void)? = nil) {
+    /// `then`: once the bubble is closed in any way, after "Show Me" when its steps end.
+    static func show(_ model: Model, then: (() -> Void)? = nil, done: ((NSPopover) -> Void)? = nil) {
         guard let v = version, let items = entries[v] else { return }
         popover?.close()
         let p = NSPopover()
         p.behavior = .transient
+        var steps = false, token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: p, queue: .main) { _ in
+            token.map(NotificationCenter.default.removeObserver)
+            if !steps { then?() }
+        }
         let hosting = NSHostingController(rootView: WhatsNewView(
             version: v, from: from == v ? nil : from, items: items,
             showMe: items.contains { $0.anchor != nil } ? {
+                steps = true
                 p.close()
                 Guide.shared.start(model, steps: items.compactMap { i in
                     i.anchor.map { Guide.Step(anchor: $0, title: i.title, text: i.text, edge: .minY) }
-                })
+                }, then: then)
             } : nil,
             close: { p.close() }))
         hosting.sizingOptions = [.preferredContentSize]   // without it the popover is 0×0 (Multiverse 0.1.12)
@@ -80,7 +89,7 @@ enum WhatsNew {
         NSApp.activate(ignoringOtherApps: true)
         // MenuBarExtra hands out no status item: its button is the content of our status bar window.
         let icon = NSApp.windows.first { $0.className == "NSStatusBarWindow" && $0.isVisible && $0.screen != nil }?.contentView
-        guard let anchor = icon ?? Guide.shared.anchors[.title]?.view, anchor.window != nil else { log("Co nowego: brak ikony i okna"); return }
+        guard let anchor = icon ?? Guide.shared.anchors[.title]?.view, anchor.window != nil else { log("Co nowego: brak ikony i okna"); then?(); return }
         p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         hosting.view.window?.makeKey()
         log("Co nowego: dymek \(v)" + (icon == nil ? " przy oknie" : ""))

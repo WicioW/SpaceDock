@@ -389,3 +389,15 @@
 "Nowe" = "New";
 "Biurka nie udało się dodać" = "Couldn’t add the desktop";
 "Dodaje puste biurko na końcu tego monitora, jak „+” w Mission Control" = "Adds an empty desktop at the end of this display, like “+” in Mission Control";
+"Obok siebie" = "Side by Side";
+"Jeden pod drugim" = "Stacked";
+"Dostępna aktualizacja %@, zainstaluj" = "Update %@ available, install";
+"Dostępna aktualizacja" = "Update available";
+"Wersja %@" = "Version %@";
+"Zainstaluj" = "Install";
+"Aktualizowanie…" = "Updating…";
+"Aktualizowanie do wersji %@" = "Updating to %@";
+"Pomóż SpaceDock się rozwijać" = "Help SpaceDock keep growing";
+"SpaceDock jest darmowy, bez reklam i bez śledzenia. Jeśli Ci pomaga, Ko-fi to jedyny sposób na sfinansowanie jego rozwoju." = "SpaceDock is free, with no ads and no tracking. If it helps you, Ko-fi is the only way to fund its development.";
+"Gwiazdka na GitHubie pomaga innym go znaleźć." = "A star on GitHub helps more people find it.";
+"Dziękuję, że go używasz." = "Thank you for using it.";

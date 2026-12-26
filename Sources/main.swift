@@ -15,6 +15,38 @@ private let SLSCopyManagedDisplaySpaces = sym("SLSCopyManagedDisplaySpaces", (@c
 private let SLSCopySpacesForWindows = sym("SLSCopySpacesForWindows", (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
 private let SLSWindowIsOrderedIn = sym("SLSWindowIsOrderedIn", (@convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32).self)
 
+/// A desktop switch by a three-finger swipe is on: from the Dock gesture's Began until 0.5 s after
+/// it ends (the slide finishing). Window frames read meanwhile are slid aside, also while the
+/// fingers hold still halfway (no events then). Listen-only tap: it never holds the user's
+/// events. Fields as in Multiverse's dockswipe.c (55 event type, 110 HID type, 132 phase).
+enum DockSwipe {
+    private static var until = Date.distantPast
+    private static var tap: CFMachPort?
+    static var on: Bool { Date() < until }
+    private static func field(_ n: UInt32) -> CGEventField { unsafeBitCast(n, to: CGEventField.self) }
+
+    static func listen() {
+        guard tap == nil else { return }
+        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+                                eventsOfInterest: (1 << 29) | (1 << 30), callback: { _, type, event, _ in
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let t = DockSwipe.tap { CGEvent.tapEnable(tap: t, enable: true) }
+            } else if event.getIntegerValueField(DockSwipe.field(55)) == 30, event.getIntegerValueField(DockSwipe.field(110)) == 23 {
+                switch event.getIntegerValueField(DockSwipe.field(132)) {
+                // 10 s, not forever: a lost Ended (tap disabled) must not stop window reads for good
+                case 1, 2: DockSwipe.until = Date() + 10
+                case 4, 8: DockSwipe.until = Date() + 0.5
+                default: break
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }, userInfo: nil)
+        guard let tap else { log("Nasłuch gestu Docka: nie włączony"); return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+        log("Nasłuch gestu Docka: włączony")
+    }
+}
+
 /// A window is ordered in: on its desktop, shown or not. Minimized windows (and windows of a
 /// hidden app) are ordered out, while macOS 27 keeps them on their desktop in the window list
 /// (probe 2026-11-30). No AX, so cheap enough for every window every 2 s.
@@ -613,9 +645,13 @@ func liveDesktopWindows(_ displays: [Display], titles wantTitles: Bool = true, m
     }
 }
 
-/// Window numbers per desktop (Space ID): tells desktops apart when matching them to a save.
-func liveDesktopWindowIDs(_ displays: [Display] = liveDisplays()) -> [Int: Set<CGWindowID>] {
-    Dictionary(grouping: liveDesktopWindows(displays, titles: false), by: \.space).mapValues { Set($0.map(\.id)) }
+/// Windows per desktop (Space ID), number: app. Tells desktops apart when matching them to a save.
+func windowsByDesktop(_ windows: [LiveWindow]) -> [Int: [CGWindowID: String]] {
+    Dictionary(grouping: windows, by: \.space).mapValues { Dictionary($0.map { ($0.id, $0.bundleID) }, uniquingKeysWith: { a, _ in a }) }
+}
+/// The same now, minimized windows too, like the tiles: a restore takes the desktops the window shows.
+func liveWindowsByDesktop(_ displays: [Display] = liveDisplays()) -> [Int: [CGWindowID: String]] {
+    windowsByDesktop(liveDesktopWindows(displays, titles: false, minimized: .include))
 }
 
 /// AX elements of windows, looked up once: an app's shown windows first, a window elsewhere by
@@ -673,13 +709,12 @@ func matchWindows(saved: [SavedWindow], live: [LiveWindow]) -> [(saved: Int, liv
 }
 
 /// The live desktop that stands in for each saved one of a display: desktops are alike, so the
-/// k-th saved desktop is the k-th of the saved ones on the bar. `targetLayout` puts desktops that
-/// are not in the save first, so those are skipped; with fewer desktops than saved the last one
-/// takes the rest (TODO.md, Q5: creating the missing ones comes later).
+/// k-th saved desktop is the k-th on the bar (`targetLayout` puts desktops that are not in the save
+/// last); with fewer desktops than saved the last one takes the rest.
 func desktopTargets(saved: [Entry], live: [Int]) -> [Int] {
     let n = saved.filter(\.isDesktop).count
     guard !live.isEmpty else { return [] }
-    return (0..<n).map { k in live.count >= n ? live[live.count - n + k] : live[min(k, live.count - 1)] }
+    return (0..<n).map { live[min($0, live.count - 1)] }
 }
 
 /// The private operation that moves windows between desktops is there (macOS 26+).
@@ -695,10 +730,10 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     var want: [(window: SavedWindow, space: Int, display: String)] = []
     // Which live desktop stands for each saved one: the same match as the Spaces restore (the
     // desktop holding its windows first); a saved desktop with no match takes a desktop by place.
-    let ids = liveDesktopWindowIDs(displays)
+    let windows = liveWindowsByDesktop(displays)
     let bars = Dictionary(uniqueKeysWithValues: displays.map { d in
         (d.uuid, d.spaces.filter { !$0.isSplitView }.map { s in
-            s.isFullScreen ? LiveSpace(id: s.id, bundle: bundleID(s.pid) ?? "?", window: s.windowID) : LiveSpace(id: s.id, bundle: desktopID, windows: ids[s.id] ?? [])
+            s.isFullScreen ? LiveSpace(id: s.id, bundle: bundleID(s.pid) ?? "?", window: s.windowID) : LiveSpace(id: s.id, bundle: desktopID, windows: windows[s.id] ?? [:])
         })
     })
     let pick = matchSpaces(current: bars, saved: saved).pick
@@ -924,7 +959,7 @@ func selftest() {
     func tl(_ c: [String: [LiveSpace]], _ s: [String: [Entry]]) -> Bars { targetLayout(current: c, saved: s) }
     precondition(tl(["L": [sp(5, "X"), sp(2, "A"), sp(3, "B")], "M": [sp(4, "A")]],
                     ["L": [en("A"), en("B")], "M": [en("A"), en("X")]]) == ["L": [2, 3], "M": [4, 5]])
-    // desktops: saved place kept; never taken from another display; unsaved ones go first
+    // desktops: saved place kept; never taken from another display
     let d = desktopID
     precondition(tl(["L": [sp(1, d), sp(2, "A"), sp(3, "B")]], ["L": [en("A"), en(d), en("B")]]) == ["L": [2, 1, 3]])
     precondition(tl(["L": [sp(2, "A"), sp(1, d)], "M": [sp(4, d), sp(3, "B")]],
@@ -1054,17 +1089,32 @@ func selftest() {
     precondition(try! JSONDecoder().decode(Entry.self, from: JSONEncoder().encode(half)) == half)
     // desktops by their windows: each saved desktop takes the live one holding its windows,
     // not the first one on the bar
-    func dk(_ id: Int, _ w: Set<CGWindowID>) -> LiveSpace { LiveSpace(id: id, bundle: d, windows: w) }
+    func dk(_ id: Int, _ w: Set<CGWindowID>, _ app: String = "F") -> LiveSpace { LiveSpace(id: id, bundle: d, windows: Dictionary(uniqueKeysWithValues: w.map { ($0, app) })) }
     func de(_ w: CGWindowID) -> Entry { Entry(bundleID: d, app: "Biurko", title: "", windows: [SavedWindow(bundleID: "F", app: "F", title: "", window: w, frame: .zero)]) }
     let dp = matchSpaces(current: ["L": [dk(1, [9]), sp(2, "A"), dk(3, [7]), dk(4, [])]], saved: ["L": [de(7), en("A"), de(9)]]).pick["L"]!
     precondition(dp[0] == 3 && dp[2] == 1 && dp[1] == 2)
-    // a saved desktop whose windows are gone takes the last free desktop: the extra one stays
-    // first, so a second restore moves nothing
-    precondition(tl(["L": [dk(1, []), sp(2, "A"), dk(3, [])]], ["L": [en("A"), de(55)]]) == ["L": [1, 2, 3]])
-    // saved desktop k → live desktop: extras (not in the save) stand first; too few → the last
+    // an app that restarted has new window numbers: its desktop is known by the app, not taken for
+    // an empty one added at the end; a reused number of another app does not count
+    precondition(matchSpaces(current: ["L": [dk(1, [70]), sp(2, "A"), dk(3, [])]], saved: ["L": [de(7), en("A")]]).pick["L"] == [0: 1, 1: 2])
+    precondition(matchSpaces(current: ["L": [dk(1, [70]), dk(3, [7], "X")]], saved: ["L": [de(7)]]).pick["L"] == [0: 1])
+    // the most shared apps win, whichever comes first
+    let fg = Entry(bundleID: d, app: "Biurko", title: "", windows: ["F", "G"].map { SavedWindow(bundleID: $0, app: $0, title: "", window: 7, frame: .zero) })
+    let both = LiveSpace(id: 5, bundle: d, windows: [80: "F", 81: "G"])
+    precondition(matchSpaces(current: ["L": [both, dk(6, [82])]], saved: ["L": [de(7), fg]]).pick["L"] == [0: 6, 1: 5])
+    // equal ones: the first, in saved order, the extra one stays last
+    precondition(tl(["L": [dk(1, [80]), dk(2, [81]), dk(3, [82])]], ["L": [de(7), de(8)]]) == ["L": [1, 2, 3]])
+    // a saved desktop with nothing to tell it by takes the first free one; one added with "+" at
+    // the end is the extra one and stays there, and a second restore moves nothing
+    precondition(tl(["L": [dk(1, []), sp(2, "A"), dk(3, [])]], ["L": [de(55), en("A")]]) == ["L": [1, 2, 3]])
+    precondition(tl(["L": [dk(1, []), sp(2, "A"), dk(3, [])]], ["L": [en("A"), de(55)]]) == ["L": [2, 1, 3]])
+    precondition(tl(["L": [sp(2, "A"), dk(1, []), dk(3, [])]], ["L": [en("A"), de(55)]]) == ["L": [2, 1, 3]])
+    // an extra desktop in front goes behind the saved Spaces; a save without desktops keeps them first
+    precondition(tl(["L": [dk(3, []), dk(1, [7]), sp(2, "A")]], ["L": [de(7), en("A")]]) == ["L": [1, 2, 3]])
+    precondition(tl(["L": [sp(2, "A"), dk(1, []), dk(3, [])]], ["L": [en("A")]]) == ["L": [1, 3, 2]])
+    // saved desktop k → live desktop: extras (not in the save) stand last; too few → the last
     let fs = en("A")
     precondition(desktopTargets(saved: [en(d), fs, en(d)], live: [1, 2]) == [1, 2])
-    precondition(desktopTargets(saved: [en(d), en(d)], live: [9, 1, 2]) == [1, 2])
+    precondition(desktopTargets(saved: [en(d), en(d)], live: [1, 2, 9]) == [1, 2])
     precondition(desktopTargets(saved: [en(d), en(d), en(d)], live: [1, 2]) == [1, 2, 2])
     precondition(desktopTargets(saved: [en(d)], live: []) == [])
     // windows: number first, then title, then app; a weak match leaves the strong one its window
@@ -1087,10 +1137,10 @@ func selftest() {
     precondition(second.defaultID == la.id && second.selected != la.id)
     unselected.layouts = []; unselected.fixDefault()
     precondition(unselected.defaultID == nil)
-    // What's New: after an update to a version with an entry, once; a new install gets the guide
-    func due(_ last: String?, known: Bool = true, entry: Bool = true) -> Bool { WhatsNew.due(current: "0.6.0", last: last, knownUser: known, hasEntry: entry) }
-    precondition(due("0.5.0") && due(nil))   // nil: updated from a version that did not keep it
-    precondition(!due("0.6.0") && !due("0.5.0", entry: false) && !due(nil, known: false))
+    // What's New and the support window: once after an update; a new install gets the guide
+    func updated(_ last: String?, known: Bool = true) -> Bool { WhatsNew.updated(current: "0.10.0", last: last, knownUser: known) }
+    precondition(updated("0.9.0") && updated(nil))   // nil: updated from a version that did not keep it
+    precondition(!updated("0.10.0") && !updated("0.11.0") && !updated(nil, known: false))   // same, older copy, new install
     precondition(WhatsNew.entries.values.allSatisfy { (2...4).contains($0.count) })   // 2–4 items a bubble
     // Menu items show save's and restore's shortcuts: key from the stored label, modifiers from Carbon's
     // AdaptiveGrid: as LazyVGrid .adaptive (120 pt, 8 apart): 2 columns from 248 pt, never 0.
@@ -1280,6 +1330,7 @@ case "restore-fast": withOverlay { restore(fast: true) }; list()
 case "restore-bridge": withOverlay { restoreBridge() }; list()
 case "goto": print(goTo(Int(CommandLine.arguments.last ?? "") ?? -1) ? "OK" : "Nie udało się")
 case "panel-shot": panelShot(Array(CommandLine.arguments.dropFirst(2)))
+case "support-shot": SupportWindow.shot(Array(CommandLine.arguments.dropFirst(2)))
 case "whatsnew-shot": whatsNewShot(Array(CommandLine.arguments.dropFirst(2)))
 case "dmg-background": MainActor.assumeIsolated { dmgBackground(Array(CommandLine.arguments.dropFirst(2))) }
 case "selftest": selftest()

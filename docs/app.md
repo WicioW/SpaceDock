@@ -142,6 +142,8 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   przerysowywała całe okno (liczenie `PanelData`), stąd zacinanie. Po upuszczeniu kafelki zostają
   tak, jak upuszczone, do odczytu paska po ruchu (inaczej na ~0,1 s wracały i skakały); gdy ruch
   się nie uda albo to podgląd, wracają z animacją.
+  Pod kursorem jedzie w zwykłym wyglądzie ikona z nazwą (`TileDragPreview`), w neonie sam kafelek na
+  czarnym tle (`PanelDragPreview`, od 2026-12-26; podgląd bez przeciągania: `panel-shot … -shotDrag YES`).
   Biurko na inny monitor jedzie jak w Mission Control, Bezpośrednio, razem z oknami. Gdy było
   ostatnim biurkiem swojego monitora, macOS dokłada tam nowe, puste (monitor zawsze ma jedno), a po
   odłączeniu monitora jego biurka (poza pierwszym) zjeżdżają na laptopa: tak samo przy przeciąganiu
@@ -167,6 +169,12 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   nowe biurko na końcu paska monitora; każde sprawdzane, nieudane usuwane. „+” w Mission Control
   tylko dla tego, czego Direct nie dodał (na dwóch monitorach Mission Control otwierał się na tym
   drugim, a pierwszy „+” dodawał biurko tam).
+- **Monitory obok siebie albo jeden pod drugim** (2026-12-17): Ustawienia › Wygląd › „Monitory”
+  (`monitorsStacked`, tylko zwykły wygląd). Obok siebie: siatka kafelków jak dotąd. Jeden pod
+  drugim: każdy monitor to pas na całą szerokość z jednym rzędem kafelków (140 pt) przewijanym w
+  bok, jak pasek Mission Control (`AdaptiveGrid(oneRow:)`). Kolejność z macOS: `ScreenInfo.y`
+  (górna krawędź, w dół od góry głównego monitora; zapisywane od 2026-12-17), obok siebie po x,
+  przy równym x od góry; jeden pod drugim od góry, przy równym y po x (`Model.displays`).
 - **„+” na końcu monitora** (2026-12-16): w układzie na ekranie (nie w podglądzie, macOS z biurkami
   przez SkyLight) ostatni kafelek każdego monitora to „Nowe biurko” (przerywana ramka; w neonie
   „+ BIURKO / NOWE”), jak „+” w Mission Control: `Model.addDesktop(on:)` → `addDesktops` (P14,
@@ -182,7 +190,8 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   Zamykanie (`removeDesktopInMissionControl`, `AXRemoveDesktop`): tylko puste biurko i nie ostatnie
   monitora; pasek monitora to ten z tyloma miniaturkami, ile monitor ma przestrzeni (ramka tylko
   rozstrzyga remis; dalej niepewne = nic). Pusty kafelek biurka w układzie na ekranie ma ✕
-  („Zamknij puste biurko”, `Model.closeDesktop`), na razie tylko w zwykłym wyglądzie. Po upuszczeniu przestrzeń od razu
+  („Zamknij puste biurko”, `Model.closeDesktop`; od 2026-12-26 także w neonie:
+  po najechaniu koniec belki, jak „–” na apce pełnoekranowej; warunki wspólne, `Model.closable`). Po upuszczeniu przestrzeń od razu
   staje tam metodą Bezpośrednio (`dropSpace` → `bridgedMoveSpace`, ~0,1 s, bez baneru), zawsze
   ta, niezależnie od ustawionej metody, bez zapasowych. Zapis się nie zmienia: kafelki i ▲
   pokazują różnicę, utrwala ją dopiero „Zapisz” (automatyczny zapis, gdy włączony, jak po ruchu w
@@ -258,7 +267,7 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   - raz, przy pierwszym uruchomieniu wersji, która ma wpis w `WhatsNew.entries` (`lastVersion` w
     UserDefaults). Bez `lastVersion` (aktualizacja sprzed 0.6.0) pokazuje się, gdy jest `guideShown`
     albo zapisy; nowa instalacja dostaje przewodnik, nie „Co nowego”. Wersja bez wpisu (np. lokalna
-    0.1) nic nie pokazuje;
+    0.1) nie ma dymka;
   - „Pokaż”: dymki przewodnika tylko przy nowych miejscach (`GuideAnchor.monitors`, `.minimized`;
     brak miejsca = krok pominięty), na ich czas wygląd zwykły, jak w przewodniku;
   - ponownie: menu w pasku i menu Pomoc („Co nowego w X…”), Ustawienia → O aplikacji i konsola neon
@@ -268,6 +277,13 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
     [-shotDark YES] [-AppleLanguages "(es)"]` (nic nie zapisuje w UserDefaults). Nie uruchamiaj takiej
     kopii jako apki: ma ten sam bundle id, więc zapisałaby `lastVersion` i prawdziwa aktualizacja by
     już dymka nie pokazała.
+- **Okno wsparcia** (od 2026-12-22, `Sources/SupportWindow.swift`, ta sama notatka, rozdział 14): Ko-fi,
+  gwiazdka na GitHubie, „Gotowe” (też Return, Esc i czerwony przycisk).
+  - raz, przy pierwszym uruchomieniu po każdej aktualizacji (`WhatsNew.updated`: `lastVersion` starsza
+    od bieżącej), nigdy po nowej instalacji ani po uruchomieniu starszej kopii;
+  - gdy wersja ma „Co nowego”, dopiero po zamknięciu dymka, a po „Pokaż” na końcu jego kroków;
+  - render: `<folder>/SpaceDock.app/Contents/MacOS/spaces-layout support-shot <plik.png>
+    [-shotDark YES] [-AppleLanguages "(es)"]`.
 - **Po przeglądzie designu (2026-12-10):**
   - okno główne zostaje z własnym wierszem tytułu (systemowy pasek z przyciskami na pasku narzędzi
     był wypróbowany i wycofany); Zapisz / Przywróć / Przywróć z brakującymi schodzą pod tytuł układu,
@@ -330,12 +346,23 @@ Apka po starcie, potem raz dziennie (i z menu „Sprawdź aktualizacje…”) cz
 z najnowszego wydania. Wyższy `sparkle:version` niż własny `CFBundleVersion` = okno „Dostępna jest
 nowa wersja”. Sparkle sprawdza podpis EdDSA pliku i podpis kodu, podmienia apkę i uruchamia ją
 od nowa; zgoda Dostępność zostaje (ten sam certyfikat), Gatekeeper nie pyta (brak kwarantanny).
-Sprawdzone lokalnie 2026-11-22: 0.1.0 → 0.1.1 z `localhost`.
+Sprawdzone lokalnie 2026-11-22: 0.1.0 → 0.1.1 z `localhost`; 2026-12-22 klik w baner:
+0.5.0 → 0.6.0 na kopii z osobnym bundle id i testowym kluczem.
 
 Znaleziona wersja zostaje w `updateAvailable` (UserDefaults, `UpdateNotice` w `Sources/Updates.swift`).
 Dopóki jest nowsza od uruchomionej, ikona na pasku menu jest niebieska, a w menu zamiast
-„Sprawdź aktualizacje…” (na dole, nad numerem wersji) stoi „Zainstaluj wersję X…” na samej górze,
-żeby tłumaczyła niebieską ikonę. Menu w pasku: każdy wiersz ma ikonę, więc tekst zaczyna się w
+„Sprawdź aktualizacje…” (na dole, nad numerem wersji) stoi na samej górze niebieski baner
+„Dostępna aktualizacja / Wersja X / Zainstaluj” (`UpdateBanner`), żeby tłumaczył niebieską ikonę.
+- Klik w baner instaluje od razu (`Updates.install`): `UpdateDriver`, podklasa
+  `SPUStandardUserDriver`, odpowiada „instaluj” zamiast pokazać okno wersji i „Instaluj i uruchom
+  ponownie”; zostaje samo okno postępu Sparkle, a baner pokazuje „Aktualizowanie…”. Zgoda działa
+  przez jeden cykl (`didFinishUpdateCycleFor` ją kasuje), więc automatyczne sprawdzenie dalej pyta.
+  Gdy okno Sparkle jest już otwarte, klik wysuwa je na wierzch i instaluje się z niego.
+- Menu SwiftUI nie rysuje własnych widoków: baner trafia do `NSMenuItem`, który SwiftUI robi dla
+  wiersza, rozpoznanego po tytule (`UpdateBanner.watchMenus`). Gdyby macOS to zmienił, zostaje
+  zwykły wiersz tekstu z tą samą akcją.
+
+Menu w pasku: każdy wiersz ma ikonę, więc tekst zaczyna się w
 jednej kolumnie; numer układu jest ikoną (①), jego skrót w prawej kolumnie menu (`keyboardShortcut`), tak samo skróty Zapisz, Przywróć i Przywróć z
 brakującymi z Ustawień (`Hotkeys.shortcut`; klawisze F bez podpisu w menu, skrót i tak działa),
 „Przywracaj” i „Zapisuj” to przyciski z kwadracikiem w kolumnie ikon (pusty albo z ✓). Kasuje ją sprawdzenie bez wyniku i „Pomiń
@@ -417,6 +444,14 @@ najmniej 100 × 60, leżące na dokładnie jednym biurku (zminimalizowane są na
 wszystkich biurkach” na kilku); bez apek z paska menu i bez SpaceDock (`liveDesktopWindows`).
 Stare zapisy nie mają listy i działają jak dawniej.
 
+Które biurko na pasku jest którym z zapisu (`matchSpaces`, to samo dla kafelków i przywracania):
+to, na którym stoi okno z zapisu (numer i apka), potem to, na którym stoi najwięcej apek z zapisu
+(od 2026-12-26: apka uruchomiona ponownie ma nowe numery okien), a gdy nic nie pasuje, pierwsze
+wolne. Biurka spoza zapisu przywracanie stawia na końcu paska, tam gdzie dodaje je „+”. Te dwie
+reguły idą w parze: przy „pierwsze wolne” i nadmiarowych na początku każde przywrócenie przestawiało
+biurka. Do 2026-12-26 było odwrotnie (ostatnie wolne, nadmiarowe na początek): biurko dodane przez
+„+” uchodziło za zapisane Biurko 1, stare za „Nie zapisane”, a „Przywróć” przenosiło puste na początek.
+
 Przywracanie (`restoreDesktopWindows`, po ułożeniu przestrzeni, każdą metodą): dopasowanie jak dla
 pełnego ekranu (numer okna, potem apka + tytuł, potem apka; tytuły szukane tylko, gdy numer nie
 pasuje), k-te zapisane biurko monitora = k-te z biurek z zapisu na pasku (`desktopTargets`; przy
@@ -435,7 +470,10 @@ elementów trwało ~2 s). Stany okien w oknie apki czyta osobny odczyt co 0,5 s,
 widać, a co 2 s, gdy nie (sama lista okien i SkyLight, bez Dostępności; apki zwykłe zapamiętane
 na 30 s, bo `activationPolicy` pyta LaunchServices przez XPC: ~0,8% CPU zamiast ~4%). Stan
 zmienia się dopiero, gdy dwa kolejne odczyty się zgadzają (zmianę widać po ~0,5–1 s): w trakcie
-animacji przestrzeni macOS podaje okna przesunięte w bok. Okna spoza zapisu zostają. Od 2026-12-14
+animacji przestrzeni macOS podaje okna przesunięte w bok. Gdy biurka przesuwasz trzema palcami,
+odczyt czeka do 0,5 s po końcu gestu (`DockSwipe`, nasłuch gestu Docka tylko do odczytu, P15 w
+docs/experiments.md): palce trzymane w połowie stoją w miejscu, więc dwa zgodne odczyty nie
+wystarczały i migało żółte „Okna nie na miejscu”. Okna spoza zapisu zostają. Od 2026-12-14
 odczyt bierze też okna zminimalizowane i ukrytych apek (oznaczone, `minimized: .include`;
 `isOrderedIn` i tak był czytany dla każdego okna): na mapie biurka siedzą w pasku Docka na dole
 mapy, za kreską, małe prostokąty (do 3, dalej „+N”; w neonie z numerami jak w legendzie), pod

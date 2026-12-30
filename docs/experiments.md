@@ -337,6 +337,21 @@ więc się nie nadaje. Działa nasłuch gestu Docka (`DockSwipe`): `CGEventTap` 
 29 i 30, pole 55 = 30 (typ), 110 = 23 (gest Docka), 132 = faza (1, 2 trwa; 4, 8 koniec), pola jak w
 `dockswipe.c` z Multiverse. Sprawdzone na laptopie; na zewnętrznych monitorach z gładzikiem jeszcze nie.
 
+### P16 ✅ macOS 27.3 blokuje WMBridge: droga obok (2026-12-29)
+Od macOS 27.3 WindowManager odrzuca każdą operację `SLSBridged…` cudzej apki i nie zgłasza błędu. W logu:
+`Rejecting bridged window management operation … from (pid) spaces-layout`. Sprawdzone na 27.3.1
+(26C91), sam laptop:
+- **Kolejność przestrzeni ✅** `-invokeFallback` na tej samej operacji, także z wątku w tle.
+  `SLSMoveManagedSpaceToDisplayIndex` też działa (nieużywane). `SLSWindowManagementFallbackBridge` ❌.
+- **Nowe biurko ❌** (`SpaceCreate` zwraca ID 0), **zamknięcie ❌**: zostaje Mission Control przez
+  Dostępność (0,5–0,6 s, `mcadd`, `spdestroy`).
+- **Okna:** własne ✅ `invokeFallback` (skok na puste biurko), cudze ❌. Cała cudza apka ✅
+  `SLSProcessAssignToSpace(cid, pid, biurko)`, razem ze zminimalizowanymi; potem `0` zwalnia
+  przypisanie, okna zostają, a nowe otwiera się już normalnie.
+Kod: `bridgedPerform`, `assignProcess`. Niesprawdzone: kilka monitorów, trwałość po restarcie Maca
+(projekt debut opisał na macOS 26 cofanie kolejności). Źródła: yabai #2853, DesktopRenamer 3f1526d,
+atelier PR 102, spacemove PR 1.
+
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.
 - **AeroSpace / własne wirtualne biurka:** rezygnacja z przestrzeni macOS i pełnego ekranu.

@@ -109,8 +109,9 @@ Po ułożeniu apka wraca na przestrzenie, które były widoczne wcześniej, i do
 Ustawienie **Metoda**: „Przeciąganie” (Mission Control + wirtualna mysz Karabinera, przestawia też
 biurka; gdy się nie uda, zapasowo zwykły pełny ekran) albo „Pełny ekran” (bez Karabinera i roota:
 okna wychodzą z pełnego ekranu bez przechodzenia na ich przestrzenie i wracają w kolejności zapisu;
-biurek nie przestawia; CLI `restore-fast`, experiments.md P8) albo „Bezpośrednio” (**domyślna**; gdy zawiedzie, apka próbuje przeciąganiem, potem pełnym ekranem; prywatna operacja
-SkyLight z macOS 26+, każda przestrzeń od razu na swoim miejscu i monitorze, ~0,1 s na ruch, bez
+biurek nie przestawia; CLI `restore-fast`, experiments.md P8) albo „Bezpośrednio” (**domyślna**; gdy macOS odmówi pierwszego ruchu, przywracanie staje, niczego więcej nie rusza i
+pokazuje pomarańczowy baner; do 2026-12-29 szło wtedy przeciąganiem i pełnym ekranem; prywatna operacja
+SkyLight z macOS 26+, od 27.3 inną drogą, experiments.md P16, każda przestrzeń od razu na swoim miejscu i monitorze, ~0,1 s na ruch, bez
 myszy i Karabinera; CLI `restore-bridge`, experiments.md P9).
 
 ### Kilka układów na zestaw (od 2026-11-26)
@@ -175,10 +176,15 @@ przywraca zawsze jego i robi go wybranym. Ustalenia i design:
   bok, jak pasek Mission Control (`AdaptiveGrid(oneRow:)`). Kolejność z macOS: `ScreenInfo.y`
   (górna krawędź, w dół od góry głównego monitora; zapisywane od 2026-12-17), obok siebie po x,
   przy równym x od góry; jeden pod drugim od góry, przy równym y po x (`Model.displays`).
+- **Okno przechodzi na bieżący zestaw** (2026-12-26): Ustawienia › Ogólne › „Przechodź na wykryte
+  monitory” (`followMonitors`, domyślnie włączone, oba wyglądy). Gdy zmieniają się monitory, a okno
+  pokazywało dotychczasowy bieżący zestaw, przechodzi na nowy (`follows`, `Model.refresh`, do 2 s).
+  Wcześniej zostawało na starym, który był już tylko podglądem, i kafelków nie dało się przeciągać.
+  Zestaw wybrany ręcznie zostaje. Nie zmienia przywracania (`autoRestore`).
 - **„+” na końcu monitora** (2026-12-16): w układzie na ekranie (nie w podglądzie, macOS z biurkami
   przez SkyLight) ostatni kafelek każdego monitora to „Nowe biurko” (przerywana ramka; w neonie
   „+ BIURKO / NOWE”), jak „+” w Mission Control: `Model.addDesktop(on:)` → `addDesktops` (P14,
-  zapasowo Mission Control). `DragGrid.trailing` to lista: w neonie obok „Przywróć wszystkie”.
+  zapasowo Mission Control; od macOS 27.3 zawsze Mission Control, także ✕, P16). `DragGrid.trailing` to lista: w neonie obok „Przywróć wszystkie”.
 - **Biurka przy przywracaniu i ✕** (2026-12-14): brakujące biurko monitora najpierw bierze się z
   innego monitora: puste biurko ponad to, co zapis trzyma na tamtym monitorze, przejeżdża
   Bezpośrednio (`borrowDesktops`, bez Mission Control; monitor nigdy nie oddaje ostatniego).
@@ -458,7 +464,9 @@ pasuje), k-te zapisane biurko monitora = k-te z biurek z zapisu na pasku (`deskt
 za małej liczbie biurek ostatnie; zanim do tego dojdzie, brakujące biurka dodaje `addDesktops`:
 SkyLight (P14), zapasowo Mission Control z „+” paska monitora naciskanym przez Dostępność, test
 `mcadd`), przeniesienie `SLSBridgedMoveWindowsToManagedSpaceOperation`
-(P10, ~80 ms, bez SIP), potem pozycja i rozmiar przez Dostępność (pozycja, rozmiar, pozycja),
+(P10, ~80 ms, bez SIP; od macOS 27.3 tylko cała apka naraz, `SLSProcessAssignToSpace`, P16: gdy
+wszystkie jej okna mają stać na tym samym biurku, żadne nie jest na pełnym ekranie, nie ma Split
+View i apka nie jest przypisana do biurka w Docku; inaczej okna zostają i widać różnicę), potem pozycja i rozmiar przez Dostępność (pozycja, rozmiar, pozycja),
 potem kolejność nakładania (`AXRaise`, tylko na widocznych biurkach). Okna z zapisu, które są
 zminimalizowane, najpierw się rozwijają (po ↗ na czerwonym kafelku tylko okna tej jednej apki,
 2026-12-15): na macOS 27 zminimalizowane okno dalej należy do swojego

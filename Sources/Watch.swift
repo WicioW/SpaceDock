@@ -51,19 +51,25 @@ var dragAvailable: Bool {
 
 /// restore-drag first (any number of monitors); the full-screen restore finishes the job when
 /// the virtual mouse is unavailable or a drag did not take.
-func runRestore(openApps: Bool = false, only: String? = nil) {
+/// False: the direct method (the one picked) could not move a Space. Then nothing else is tried or
+/// touched: the mouse and the full-screen round trip only run when picked in Settings (2026-12-29:
+/// macOS 27.3 refused every move, and each restore ended in a wrong drag, a Split View and windows
+/// shrinking while the user worked).
+@discardableResult
+func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
     restoring = true
+    var refused = false
     let key = profileKey()
     let shown = liveDisplays().map { d in (id: d.current, window: d.spaces.first { $0.id == d.current }?.windowID) }
     let front = NSWorkspace.shared.frontmostApplication
     var opened = false   // apps just opened: stay on them, the Space shown before was only the way in
     defer {
-        if profileKey() == key {
+        if profileKey() == key, !refused {
             // Ordinary windows on desktops (macOS 26+), once their Spaces stand in order.
             if UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true, let saved = loadAll()[key] { restoreDesktopWindows(saved, only: only) }
             if UserDefaults.standard.string(forKey: "outsideApps") == "hide", let saved = loadAll()[key] { hideOutside(saved) }
-            if !opened { returnTo(shown, front) }
         }
+        if profileKey() == key, !opened { returnTo(shown, front) }
         restoring = false; lastRestoreAt = Date()
     }
     if openApps, let saved = loadAll()[key] { opened = launchMissingApps(saved, only: only) }
@@ -85,26 +91,28 @@ func runRestore(openApps: Bool = false, only: String? = nil) {
     // Method from the app's settings: "bridge" (default, P9: SkyLight WMBridge), "drag"
     // (Mission Control, Karabiner's virtual mouse) or "fullscreen" (P8, no Karabiner).
     switch UserDefaults.standard.string(forKey: "restoreMethod") ?? "bridge" {
-    case "fullscreen": log("Metoda: pełny ekran"); slowRestoreStarts(); restore(fast: true); return
+    case "fullscreen": log("Metoda: pełny ekran"); slowRestoreStarts(); restore(fast: true); return true
     case "bridge":
         log("Metoda: bezpośrednio (SkyLight)")
-        if restoreBridge(only: only) { return }
-        // A macOS update may drop the private operation: then drag, and full screen after that.
-        guard profileKey() == key else { log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return }
-        log("Bezpośrednio nie dokończyło, próbuję przeciąganiem")
+        if restoreBridge(only: only) { return true }
+        guard profileKey() == key else { log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return true }
+        log("Bezpośrednio nie dokończyło, zatrzymuję się")
+        refused = true
+        return false
     default: break
     }
     slowRestoreStarts()
     switch restoreDrag() {
-    case .done: return
+    case .done: return true
     // Monitors changed meanwhile (unplugged again, went to sleep): this layout no longer
     // applies, and the watcher sees the new set once `restoring` is off.
     case _ where profileKey() != key:
-        log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return
+        log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return true
     case .noMouse: log("Wirtualna mysz niedostępna, używam restore (pełny ekran)")
     case .failed: log("Przeciąganie nie dokończyło, używam restore (pełny ekran)")
     }
     restore()
+    return true
 }
 
 /// Setting "Apki spoza układu: Schowaj": every full-screen Space no place of the layout took

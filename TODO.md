@@ -212,16 +212,14 @@ Monitor ustawiony w macOS nad albo pod laptopem (to samo x) staje w rzędzie w p
 kolejności. Zapisać też y: obok siebie sortować po x (przy równym x po y), jeden pod drugim po y
 (od góry; przy równym y po x). Sprawdzić renderem i na prawdziwych monitorach ustawionych góra-dół.
 
-## Okno po zmianie monitorów przechodzi na bieżący zestaw (2026-12-26) — do zrobienia
+## Okno po zmianie monitorów przechodzi na bieżący zestaw (2026-12-26)
 
-Dziś: po odłączeniu albo podłączeniu monitora okno SpaceDock zostaje na zestawie wybranym wcześniej
-(`Model.selection`), a ten jest już tylko podglądem: kafelków nie da się przeciągać („Przesuwać można
-tylko układ, który jest na ekranie”), trzeba kliknąć bieżący zestaw na liście.
+- ✅ (2026-12-26) Zrobione, z przełącznikiem „Przechodź na wykryte monitory” w Ustawieniach (oba
+  wyglądy, domyślnie włączony). Opis: docs/app.md. Zostało: test na prawdziwym podłączeniu monitora.
 
-Ma być: gdy zmienia się `Model.current`, a okno pokazywało dotychczasowy bieżący zestaw, wybór
-przechodzi na nowy. Gdy oglądany był inny zestaw (podgląd wybrany ręcznie), zostaje. Oba wyglądy.
+## macOS 27.3 blokuje metodę „Bezpośrednio” (2026-12-29)
 
-Przełącznik w Ustawieniach (w obu wyglądach): „Automatycznie przechodź na wykryty układ monitorów”,
-włączony / wyłączony. Wyłączony: jak dziś, okno zostaje na wybranym zestawie. Do decyzji: stan
-domyślny (propozycja: włączony). Dotyczy tylko tego, co pokazuje okno; przywracanie po zmianie
-monitorów ma osobne ustawienie (`autoRestore`) i się nie zmienia.
+- ✅ (2026-12-29) Przestawianie, przeciąganie kafelków i okna na biurkach inną drogą, „+” i ✕ przez
+  Mission Control, a przywracanie staje, gdy macOS odmówi (experiments.md P16).
+- Do sprawdzenia: kilka monitorów, restart Maca, gest trzema palcami na 27.3 (czy nasłuch dalej działa).
+- Okno „ta wersja nie działa z tym macOS, zaktualizuj apkę” (jak w Multiverse): najpierw makieta.

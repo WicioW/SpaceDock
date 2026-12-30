@@ -403,12 +403,19 @@ func mcmove(_ args: [String]) {
 
 // MARK: - P9: SkyLight WMBridge (macOS 26+), docs/experiments.md
 
+/// How a bridged operation is run. From macOS 27.3 the window manager rejects them all from other
+/// apps, without an error ("Rejecting bridged window management operation…" in the system log), so
+/// there the operation goes straight to the window server (P16). That moves Spaces and our own
+/// windows; it makes no desktop.
+let bridgedPerform: Selector = {
+    if #available(macOS 27.3, *) { return NSSelectorFromString("invokeFallback") }
+    return NSSelectorFromString("performWithWMBridgeDelegate")
+}()
+
 /// Puts a Space at `index` (0-based final position, desktops included) on display `uuid`, also
 /// moving it there from another display. Private `SLSBridgedMoveManagedSpaceToDisplayIndexOperation`,
 /// works with SIP on from a process with AppKit loaded. Asynchronous: read the bar back to see it.
-/// `fallback`: dispatch through `SLSWindowManagementFallbackBridge` (DesktopRenamer's route)
-/// instead of `-performWithWMBridgeDelegate`.
-func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int, fallback: Bool = false) -> Bool {
+func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int) -> Bool {
     _ = NSApplication.shared   // AppKit must be loaded, or every perform is a no-op
     guard let cls = NSClassFromString("SLSBridgedMoveManagedSpaceToDisplayIndexOperation") as? NSObject.Type else { return false }
     let initSel = NSSelectorFromString("initWithSpaceID:displayIdentifier:index:")
@@ -416,19 +423,10 @@ func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int, fallback
     guard let initImp = class_getMethodImplementation(cls, initSel),
           let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
           let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, UInt64(space), uuid as NSString, UInt32(index)) else { return false }
-    if fallback {
-        guard let bridgeCls = NSClassFromString("SLSWindowManagementFallbackBridge") as? NSObject.Type else { return false }
-        let bridge = bridgeCls.init()
-        let sel = NSSelectorFromString("performAsynchronousBridgedWindowManagementOperation:")
-        typealias Perform = @convention(c) (AnyObject, Selector, AnyObject) -> Void
-        guard let imp = class_getMethodImplementation(bridgeCls, sel) else { return false }
-        unsafeBitCast(imp, to: Perform.self)(bridge, sel, op)
-    } else {
-        let sel = NSSelectorFromString("performWithWMBridgeDelegate")
-        typealias Perform = @convention(c) (AnyObject, Selector) -> Void
-        guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
-        unsafeBitCast(imp, to: Perform.self)(op, sel)
-    }
+    let sel = bridgedPerform
+    typealias Perform = @convention(c) (AnyObject, Selector) -> Void
+    guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
+    unsafeBitCast(imp, to: Perform.self)(op, sel)
     return true
 }
 
@@ -437,6 +435,7 @@ func bridgedMoveSpace(_ space: Int, toDisplay uuid: String, index: Int, fallback
 /// shows Mission Control's bar follows (an empty desktop gone from the bar, no ghost thumbnail):
 /// test `spdestroy <ID>`. Asynchronous.
 func bridgedDestroySpace(_ space: Int) -> Bool {
+    if #available(macOS 27.3, *) { return false }   // refused on every route (P16): Mission Control at once, no 2 s wait
     _ = NSApplication.shared
     guard let cls = NSClassFromString("SLSBridgedSpaceDestroyOperation") as? NSObject.Type else { return false }
     let initSel = NSSelectorFromString("initWithSpaceID:")
@@ -444,7 +443,7 @@ func bridgedDestroySpace(_ space: Int) -> Bool {
     guard let initImp = class_getMethodImplementation(cls, initSel),
           let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
           let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, UInt64(space)) else { return false }
-    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    let sel = bridgedPerform
     typealias Perform = @convention(c) (AnyObject, Selector) -> Void
     guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
     unsafeBitCast(imp, to: Perform.self)(op, sel)
@@ -461,9 +460,8 @@ func spdestroyCommand(_ args: [String]) {
         print("spdestroy <ID pustego biurka, nie ostatniego na monitorze>"); return
     }
     let t0 = Date()
-    let sent = bridgedDestroySpace(id)
-    let gone = sent && waitUntil(timeout: 2) { !liveBars().values.contains { $0.contains(id) } }
-    print("wysłane: \(sent), zniknęło z paska: \(gone)", String(format: "(%.2f s)", Date().timeIntervalSince(t0)))
+    let gone = removeDesktop(id)
+    print("zniknęło z paska: \(gone)", String(format: "(%.2f s)", Date().timeIntervalSince(t0)))
 }
 
 /// Creates a Space. Private `SLSBridgedSpaceCreateOperation` (`-initWithOptions:values:`,
@@ -477,7 +475,7 @@ func bridgedCreateSpace(options: UInt32 = 1, values: NSDictionary = [:]) -> Int?
     guard let initImp = class_getMethodImplementation(cls, initSel),
           let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
           let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, options, values) else { return nil }
-    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    let sel = bridgedPerform
     typealias Perform = @convention(c) (AnyObject, Selector) -> AnyObject?
     guard let imp = class_getMethodImplementation(object_getClass(op), sel),
           let result = unsafeBitCast(imp, to: Perform.self)(op, sel), result.responds(to: NSSelectorFromString("spaceID")) else { return nil }
@@ -521,11 +519,19 @@ func bridgedMoveWindows(_ windows: [Int], toSpace space: Int) -> Bool {
     guard let initImp = class_getMethodImplementation(cls, initSel),
           let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
           let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, windows.map { NSNumber(value: $0) } as NSArray, UInt64(space)) else { return false }
-    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    let sel = bridgedPerform
     typealias Perform = @convention(c) (AnyObject, Selector) -> Void
     guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
     unsafeBitCast(imp, to: Perform.self)(op, sel)
     return true
+}
+
+/// Every window of process `pid`, later ones too, to desktop `space`; 0 releases it, the windows
+/// stay. Private SkyLight, works on macOS 27.3.1 (P16).
+func assignProcess(_ pid: pid_t, toSpace space: Int) -> Bool {
+    typealias Assign = @convention(c) (Int32, pid_t, UInt64) -> Int32
+    guard let f = dlsym(dlopen(nil, RTLD_LAZY), "SLSProcessAssignToSpace") else { return false }
+    return unsafeBitCast(f, to: Assign.self)(SLSMainConnectionID(), pid, UInt64(space)) == 0
 }
 
 /// Shows Space `space` on display `uuid` at once. Private
@@ -539,7 +545,7 @@ func bridgedShowSpace(_ space: Int, onDisplay uuid: String) -> Bool {
     guard let initImp = class_getMethodImplementation(cls, initSel),
           let raw = cls.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
           let op = unsafeBitCast(initImp, to: Init.self)(raw, initSel, uuid as NSString, UInt64(space)) else { return false }
-    let sel = NSSelectorFromString("performWithWMBridgeDelegate")
+    let sel = bridgedPerform
     typealias Perform = @convention(c) (AnyObject, Selector) -> Void
     guard let imp = class_getMethodImplementation(object_getClass(op), sel) else { return false }
     unsafeBitCast(imp, to: Perform.self)(op, sel)
@@ -669,16 +675,21 @@ func launchMissingApps(_ saved: Layout, only: String? = nil) -> Bool {
 func restoreBridge(only: String? = nil) -> Bool {
     guard let saved = loadAll()[profileKey()] else { print("Brak zapisanego układu dla tych monitorów."); return false }
     let t0 = Date()   // "Gotowe w" counts the full-screen entries too
-    enterMissingFullScreen(saved, only: only)
-    let target = liveTarget(saved: saved, titles: liveTitles())
-    if liveBars().allSatisfy({ target[$0.key] == $0.value }) { print("Już ułożone"); return true }
-    for (d, ids) in target.sorted(by: { $0.key < $1.key }) {
-        for (i, id) in ids.enumerated() where liveBars()[d]?.firstIndex(of: id) != i {
-            let ok = bridgedMoveSpace(id, toDisplay: d, index: i)
-                && waitUntil(timeout: 2) { liveBars()[d]?.firstIndex(of: id) == i }
-            print(String(format: "  %@ przestrzeń %d → monitor %@, miejsce %d  (%.2f s)", ok ? "⇢" : "✗", id, String(d.prefix(4)), i + 1, Date().timeIntervalSince(t0)))
+    // Twice: the Spaces there now first, so a macOS that refuses the move stops the restore before
+    // any window is touched; then the ones that just entered full screen.
+    for entered in [false, true] {
+        if entered { enterMissingFullScreen(saved, only: only) }
+        let target = liveTarget(saved: saved, titles: liveTitles())
+        for (d, ids) in target.sorted(by: { $0.key < $1.key }) {
+            for (i, id) in ids.enumerated() where liveBars()[d]?.firstIndex(of: id) != i {
+                let ok = bridgedMoveSpace(id, toDisplay: d, index: i)
+                    && waitUntil(timeout: 2) { liveBars()[d]?.firstIndex(of: id) == i }
+                print(String(format: "  %@ przestrzeń %d → monitor %@, miejsce %d  (%.2f s)", ok ? "⇢" : "✗", id, String(d.prefix(4)), i + 1, Date().timeIntervalSince(t0)))
+                guard ok else { return false }
+            }
         }
     }
+    let target = liveTarget(saved: saved, titles: liveTitles())
     let ok = liveBars().allSatisfy { target[$0.key] == $0.value }
     print(String(format: "%@ w %.2f s", ok ? "Gotowe" : "Nie wszystko na miejscu", Date().timeIntervalSince(t0)))
     return ok
@@ -708,20 +719,20 @@ func dropSpace(_ id: Int, on d: String, left: [Int?], right: [Int?]) -> Bool {
     return ok
 }
 
-/// Debug: `spmove <spaceID> <display prefix | .> <index> [fb]`, bar before and after.
+/// Debug: `spmove <spaceID> <display prefix | .> <index>`, bar before and after.
 func spmoveCommand(_ args: [String]) {
     func bars() -> String {
         liveDisplays().map { d in "\(d.uuid.prefix(4)): " + d.spaces.map { s in
             "\(s.id)" + (s.isFullScreen ? "(\(bundleID(s.pid)?.split(separator: ".").last ?? "?"))" : "(biurko)") + (s.id == d.current ? "*" : "")
         }.joined(separator: " ") }.joined(separator: " | ")
     }
-    guard args.count >= 3, let id = Int(args[0]), let index = Int(args[2]) else { print("spmove <spaceID> <monitor|.> <index> [fb]"); return }
+    guard args.count >= 3, let id = Int(args[0]), let index = Int(args[2]) else { print("spmove <spaceID> <monitor|.> <index>"); return }
     let displays = liveDisplays()
     let uuid = args[1] == "." ? displays.first { $0.spaces.contains { $0.id == id } }?.uuid : displays.first { $0.uuid.hasPrefix(args[1]) }?.uuid
     guard let uuid else { print("nie ma takiego monitora / przestrzeni"); return }
     print("przed: " + bars())
     let before = liveBars(), t0 = Date()
-    print("wysłane: \(bridgedMoveSpace(id, toDisplay: uuid, index: index, fallback: args.dropFirst(3).first == "fb"))")
+    print("wysłane: \(bridgedMoveSpace(id, toDisplay: uuid, index: index))")
     let changed = waitUntil(timeout: 3) { liveBars() != before }
     print(String(format: "zmiana=%@ po %.0f ms", changed ? "tak" : "nie", Date().timeIntervalSince(t0) * 1000))
     Thread.sleep(forTimeInterval: 0.5)

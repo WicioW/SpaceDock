@@ -10,7 +10,7 @@ private func sym<T>(_ name: String, _: T.Type) -> T {
     return unsafeBitCast(p, to: T.self)
 }
 
-private let SLSMainConnectionID = sym("SLSMainConnectionID", (@convention(c) () -> Int32).self)
+let SLSMainConnectionID = sym("SLSMainConnectionID", (@convention(c) () -> Int32).self)
 private let SLSCopyManagedDisplaySpaces = sym("SLSCopyManagedDisplaySpaces", (@convention(c) (Int32) -> Unmanaged<CFArray>).self)
 private let SLSCopySpacesForWindows = sym("SLSCopySpacesForWindows", (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
 private let SLSWindowIsOrderedIn = sym("SLSWindowIsOrderedIn", (@convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32).self)
@@ -717,6 +717,10 @@ func desktopTargets(saved: [Entry], live: [Int]) -> [Int] {
     return (0..<n).map { live[min($0, live.count - 1)] }
 }
 
+/// macOS 27.3+ moves another app only as a whole: true when each of its windows (`target`: its
+/// saved desktop, nil: not in the save, stays) belongs on desktop `to`.
+func wholeApp(_ windows: [(space: Int, target: Int?)], to: Int) -> Bool { windows.allSatisfy { ($0.target ?? $0.space) == to } }
+
 /// The private operation that moves windows between desktops is there (macOS 26+).
 var desktopWindowsSupported: Bool { NSClassFromString("SLSBridgedMoveWindowsToManagedSpaceOperation") != nil }
 
@@ -787,9 +791,30 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
         live = again
     }
     // 1. desktop (and display): one move per target desktop
+    // Not an app with a full-screen window (it could be pulled out; with a Split View we can't tell
+    // whose it is), nor one the user assigned to a desktop in the Dock.
+    let now = liveDisplays().flatMap(\.spaces)
+    let fullScreen = Set(now.compactMap(\.pid)), tiled = now.contains(where: \.isSplitView)
+    let bindings = CFPreferencesCopyAppValue("app-bindings" as CFString, "com.apple.spaces" as CFString) as? [String: Any] ?? [:]
     let moves = Dictionary(grouping: pairs.filter { live[$0.live].space != want[$0.saved].space }) { want[$0.saved].space }
     for (space, ps) in moves {
         let ids = ps.map { Int(live[$0.live].id) }
+        if #available(macOS 27.3, *) {   // one window of another app can't be moved any more, a whole app can
+            let target = Dictionary(pairs.map { (live[$0.live].id, want[$0.saved].space) }, uniquingKeysWith: { a, _ in a })
+            let apps = Dictionary(grouping: ps.map { live[$0.live] }, by: \.pid).filter { pid, ws in
+                !tiled && !fullScreen.contains(pid) && bindings[ws[0].bundleID.lowercased()] == nil
+                    && wholeApp(live.filter { $0.pid == pid }.map { (space: $0.space, target: target[$0.id]) }, to: space)
+            }
+            let stay = ps.map { live[$0.live] }.filter { apps[$0.pid] == nil }
+            if !stay.isEmpty { print("  ✗ zostają na swoim biurku (macOS 27.3 przenosi tylko całą apkę): \(stay.map { "\($0.app)#\($0.id)" }.joined(separator: ", "))") }
+            let ids = apps.values.joined().map { Int($0.id) }
+            guard !ids.isEmpty else { continue }
+            let sent = apps.keys.allSatisfy { assignProcess($0, toSpace: space) }
+            defer { apps.keys.forEach { _ = assignProcess($0, toSpace: 0) } }   // released: later windows open where the user is
+            let ok = sent && waitUntil(timeout: 2) { ids.allSatisfy { spaces(ofWindow: CGWindowID($0)) == [space] } }
+            print("  \(ok ? "⇢" : "✗") apki z oknami \(ids) → biurko \(space)")
+            continue
+        }
         let ok = bridgedMoveWindows(ids, toSpace: space) && waitUntil(timeout: 2) { ids.allSatisfy { spaces(ofWindow: CGWindowID($0)) == [space] } }
         print("  \(ok ? "⇢" : "✗") okna \(ids) → biurko \(space)")
     }
@@ -1137,6 +1162,10 @@ func selftest() {
     precondition(second.defaultID == la.id && second.selected != la.id)
     unselected.layouts = []; unselected.fixDefault()
     precondition(unselected.defaultID == nil)
+    // macOS 27.3: an app moves to desktop 2 only if no window of it belongs elsewhere
+    precondition(wholeApp([(1, 2), (2, nil)], to: 2) && !wholeApp([(1, 2), (1, nil)], to: 2) && !wholeApp([(1, 2), (1, 3)], to: 2))
+    // monitors changed: the window follows from the old set, a set picked by hand stays
+    precondition(follows("old", from: "old") && follows(nil, from: "old") && !follows("other", from: "old"))
     // What's New and the support window: once after an update; a new install gets the guide
     func updated(_ last: String?, known: Bool = true) -> Bool { WhatsNew.updated(current: "0.10.0", last: last, knownUser: known) }
     precondition(updated("0.9.0") && updated(nil))   // nil: updated from a version that did not keep it

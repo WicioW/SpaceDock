@@ -80,6 +80,10 @@ struct Naming: Identifiable {
     let first: Bool   // the set has no layout yet
 }
 
+/// The monitors changed from set `old`: a window that showed it goes to the new one (on the old
+/// one, now only a preview, tiles can't be dragged). Another set picked by hand stays.
+func follows(_ selection: String?, from old: String) -> Bool { selection == nil || selection == old }
+
 final class Model: ObservableObject {
     @Published var saved: [String: Layout] = [:]   // selected layout of each set
     @Published var sets: [String: LayoutSet] = [:]
@@ -427,7 +431,12 @@ final class Model: ObservableObject {
         if all != sets { sets = all }
         let selected = all.compactMapValues { $0.current?.layout }
         if selected != saved { saved = selected }
-        if key != current { current = key; expanded.insert(key) }
+        if key != current {
+            if follows(selection, from: current), UserDefaults.standard.object(forKey: "followMonitors") as? Bool ?? true {
+                selection = key; viewedID = nil
+            }
+            current = key; expanded.insert(key)
+        }
         if order != live { live = order }
         // ponytail: no AX titles here (polled every 2 s), so the diff matches by window and app
         // only; a restore also uses titles, which matters only for two windows of one app after a restart.
@@ -744,9 +753,14 @@ final class Model: ObservableObject {
         restoreStep = { d, t in DispatchQueue.main.async { RestoreProgress.shared.done = d; RestoreProgress.shared.total = t } }
         slowRestoreStarts = { DispatchQueue.main.async { if self.busy { Overlay.show(info: info) } } }
         DispatchQueue.global().async {
-            runRestore(openApps: openApps, only: only)
+            let done = runRestore(openApps: openApps, only: only)
             DispatchQueue.main.async {
                 Overlay.finish(); self.busy = false; self.refresh()
+                guard done else {
+                    Overlay.flash(BannerInfo(switched: false, opening: false, note: String(localized: "Nie udało się przestawić przestrzeni"),
+                                             warning: String(localized: "Wybierz inną metodę: Ustawienia › Przywracanie")), for: 6)
+                    return
+                }
                 // A moment later (apps still opening, windows going full screen): did it all land?
                 guard only == nil, let info else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + (openApps ? 3 : 1)) { self.checkResult(info) }
@@ -810,7 +824,7 @@ enum Overlay {
         let name = info.map { $0.name ?? String(localized: "Bez nazwy") }
         let text: String
         if let note = info?.note {
-            text = note
+            text = [note, info?.warning].compactMap { $0 }.joined(separator: ". ")
         } else if let n = info?.problems {
             text = String(localized: "Nie wszystko się ułożyło. Różnice: \(n) · szczegóły w oknie SpaceDock")
         } else if let info, let name {
@@ -861,6 +875,7 @@ struct BannerInfo {
     var opening: Bool
     var problems: Int? = nil   // set: the result after a restore, this many Spaces not as saved
     var note: String? = nil    // set: not a restore, a short line of its own (`Overlay.note`)
+    var warning: String? = nil // under the note, which is then orange: what to do about it
 }
 
 /// How far a slow restore has got, for the red banner: steps done, of `total` (0 = not known).
@@ -884,7 +899,11 @@ struct RestoreBanner: View {
         let detail = info?.opening == true ? String(localized: "otwieram brakujące apki") : nil
         Group {
             if let note = info?.note {
-                LayoutBanner(title: note, detail: nil, symbol: "square.and.arrow.down").frame(height: 56)
+                if let warning = info?.warning {
+                    LayoutBanner(title: note, detail: warning, symbol: "exclamationmark.triangle.fill", color: Color.orange.opacity(0.95)).frame(height: 72)
+                } else {
+                    LayoutBanner(title: note, detail: nil, symbol: "square.and.arrow.down").frame(height: 56)
+                }
             }
             else if panelLook { PanelRestoreBanner(warning: red, info: info) }
             else if let n = info?.problems {
@@ -1455,6 +1474,7 @@ struct SettingsPanel: View {
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
     @AppStorage("restoreWindows") private var restoreWindows = true
+    @AppStorage("followMonitors") private var followMonitors = true
     @AppStorage("monitorsStacked") private var monitorsStacked = false
     @AppStorage("layoutHotkeyMode") private var layoutHotkeyMode = "move"
     @AppStorage(Hotkeys.layoutsKey) private var layoutKeys = ""
@@ -1547,6 +1567,10 @@ struct SettingsPanel: View {
             modePicker($autoSave) {
                 Text("Zapis")
                 Text("Automatycznie: zapisuje zmianę kolejności, gdy stoi 5 s, nigdy tuż po zmianie monitorów")
+            }
+            Toggle(isOn: $followMonitors) {
+                Text("Przechodź na wykryte monitory")
+                Text("Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje.")
             }
         }
     }

@@ -401,3 +401,7 @@
 "SpaceDock jest darmowy, bez reklam i bez śledzenia. Jeśli Ci pomaga, Ko-fi to jedyny sposób na sfinansowanie jego rozwoju." = "SpaceDock is free, with no ads and no tracking. If it helps you, Ko-fi is the only way to fund its development.";
 "Gwiazdka na GitHubie pomaga innym go znaleźć." = "A star on GitHub helps more people find it.";
 "Dziękuję, że go używasz." = "Thank you for using it.";
+"Przechodź na wykryte monitory" = "Switch to the detected displays";
+"Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje." = "When a display is connected or disconnected, the window shows the current set by itself. A set you picked yourself stays.";
+"Nie udało się przestawić przestrzeni" = "Couldn’t move the Spaces";
+"Wybierz inną metodę: Ustawienia › Przywracanie" = "Choose another method: Settings › Restore";

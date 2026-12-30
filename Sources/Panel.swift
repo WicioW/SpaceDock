@@ -2817,6 +2817,7 @@ struct PanelSettingsWindow: View {
     @AppStorage("restoreMethod") private var restoreMethod = "bridge"
     @AppStorage("outsideApps") private var outsideApps = "leave"
     @AppStorage("restoreWindows") private var restoreWindows = true
+    @AppStorage("followMonitors") private var followMonitors = true
     @AppStorage("layoutHotkeyMode") private var layoutHotkeyMode = "move"
     @AppStorage("settingsTab") private var settingsTab = "general"
     @AppStorage("SUEnableAutomaticChecks") private var autoUpdates = true   // Sparkle's own key
@@ -3181,6 +3182,8 @@ struct PanelSettingsWindow: View {
                   note: String(localized: "Automatycznie: po podłączeniu lub odłączeniu monitora. Ręcznie: przycisk Przywróć")),
             modes(U("Zapis") + " " + J("保存"), $autoSave,
                   note: String(localized: "Automatycznie: zapisuje zmianę kolejności, gdy stoi 5 s, nigdy tuż po zmianie monitorów")),
+            onOff(U("Przechodź na wykryte monitory"), followMonitors,
+                  note: String(localized: "Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje.")) { followMonitors = $0 },
         ])]
     }
 

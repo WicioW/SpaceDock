@@ -344,13 +344,39 @@ Od macOS 27.3 WindowManager odrzuca każdą operację `SLSBridged…` cudzej apk
 - **Kolejność przestrzeni ✅** `-invokeFallback` na tej samej operacji, także z wątku w tle.
   `SLSMoveManagedSpaceToDisplayIndex` też działa (nieużywane). `SLSWindowManagementFallbackBridge` ❌.
 - **Nowe biurko ❌** (`SpaceCreate` zwraca ID 0), **zamknięcie ❌**: zostaje Mission Control przez
-  Dostępność (0,5–0,6 s, `mcadd`, `spdestroy`).
+  Dostępność (0,5–0,6 s, `mcadd`, `spdestroy`). Wprost też nie (2026-12-30): `SLSSpaceCreate`
+  z flagą 1 tworzy tylko ukrytą przestrzeń (typ 3, `SLSSpaceSetType` go nie zmienia), z flagą 0
+  zwraca 0; `SLSSpaceDestroy` usuwa taką własną, ale biurka z paska nie.
 - **Okna:** własne ✅ `invokeFallback` (skok na puste biurko), cudze ❌. Cała cudza apka ✅
   `SLSProcessAssignToSpace(cid, pid, biurko)`, razem ze zminimalizowanymi; potem `0` zwalnia
   przypisanie, okna zostają, a nowe otwiera się już normalnie.
 Kod: `bridgedPerform`, `assignProcess`. Niesprawdzone: kilka monitorów, trwałość po restarcie Maca
 (projekt debut opisał na macOS 26 cofanie kolejności). Źródła: yabai #2853, DesktopRenamer 3f1526d,
 atelier PR 102, spacemove PR 1.
+
+### P17 ⚠️ Biurka na 27.3 bez Mission Control: nie ma drogi, zostaje krótsze mignięcie (2026-12-30)
+- **Bez Mission Control ❌**, także u innych: native-space-kit (te same wyniki na 26C62, nawet z pełnym
+  „System & App Protection Override”), SpaceShift („SLSSpaceCreate zablokowane”), yabai #2853 (tylko
+  dodatek w Docku, czyli wyłączony SIP). KelvinXDR, DesktopRenamer i cowork klikają „+” jak my.
+  `SLSSpaceCreate` z flagą 2 też zwraca 0.
+- **Syntetyczny Esc nie zamyka Mission Control** (test z CLI): zostawało otwarte, a następne otwarcie
+  je zamykało i zamknięcie biurka się nie udawało. Teraz `closeMissionControl` przełącza je sygnałem.
+- **Szybciej ✅** `CoreDockSendNotification("com.apple.expose.awake", 0)` (przełącznik, bez zgód) zamiast
+  `open -a`, odpytywanie co 5 ms, bez czekania 0,3 s: dodanie i zamknięcie 0,1–0,2 s (było 0,5–0,7 s).
+  Warstwy Mission Control i tak są na ekranie ok. 1,1 s (animacja). Zamykanie przez `AXPress` na
+  miniaturce bieżącej przestrzeni nic nie skraca.
+- **Dwa monitory ✅ (2026-12-31):** paski w drzewie Dostępności pojawiają się po kolei, 8–20 ms jeden po
+  drugim, a „+” obu monitorów ma tę samą ramkę. Naciśnięcie pierwszego „+”, jaki się pokazał, dodawało
+  biurko na PL2779Q zamiast na DELL. Teraz `addDesktops` i `removeDesktopInMissionControl` czekają na
+  paski wszystkich monitorów, a „+” wybiera ramka jego paska. Dodanie i zamknięcie po 4 razy na każdym: 8 z 8.
+- **Krótsze mignięcie, na każdym ekranie tak samo ✅ (2027-01-01, trzy monitory):** Mission Control otwiera się
+  na wszystkich ekranach, a każdy rysuje je we własnym tempie, więc raz migał jeden, raz inny, raz wszystkie.
+  Zamknięcie zaraz po naciśnięciu „+”/✕, a nie po sprawdzeniu wyniku (~40 ms wcześniej): na laptopie paska nie
+  widać wcale (było losowo 0–145 px), na DELL-u i PL2779Q 0,22–0,35 s (było 0,56–0,76 s). Mierzone położeniem
+  okien warstwy 15 procesu WindowManager. `SLSDisableUpdate` zwraca 0, ale obrazu nie zatrzymuje ❌.
+- **Crash ✅:** `lazy.compactMap { … }.first` woła domknięcie dwa razy; gdy Mission Control znikało między nimi,
+  apka się wywalała (`spacesList`). Teraz zwykła pętla.
+- Źródło: https://github.com/Fjx-dylanZ/native-space-kit/blob/main/docs/macos-27.3.md
 
 ### Odrzucone
 - **yabai ze skryptem w Docku:** wymaga częściowego wyłączenia SIP.

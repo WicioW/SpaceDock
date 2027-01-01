@@ -106,6 +106,10 @@ okna z zapisu, których przestrzeni brakuje (szuka ich na wszystkich biurkach, t
 zminimalizowanych), okno po oknie (~1 s każde), potem układa wszystko naraz. Numery okien po
 restarcie są nadawane od nowa, więc liczą się tylko w obrębie tej samej apki.
 Po ułożeniu apka wraca na przestrzenie, które były widoczne wcześniej, i do apki, która była na wierzchu.
+**Esc przerywa układanie** (2026-12-31) z każdej apki, także przy otwartym Mission Control: globalny skrót
+tylko na czas układania (`Hotkeys.escape`, `stopRestore`). Bieżący krok się kończy, następny nie rusza, ekran
+i apka z przodu zostają, baner „Układanie przerwane”. Metoda „Pełny ekran”: okna już wyjęte z pełnego
+ekranu zostają na biurku, dokłada je następne „Przywróć”. O Esc mówi czerwony baner (oba wyglądy).
 Ustawienie **Metoda**: „Przeciąganie” (Mission Control + wirtualna mysz Karabinera, przestawia też
 biurka; gdy się nie uda, zapasowo zwykły pełny ekran) albo „Pełny ekran” (bez Karabinera i roota:
 okna wychodzą z pełnego ekranu bez przechodzenia na ich przestrzenie i wracają w kolejności zapisu;

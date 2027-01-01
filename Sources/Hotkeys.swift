@@ -45,10 +45,20 @@ final class Hotkeys: ObservableObject {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             if let a = Action(rawValue: id.id) { DispatchQueue.main.async { Hotkeys.shared.handlers[a]?() } }
+            else if id.id == 200 { stopRestore = true; log("Esc: przerywam układanie") }
             else if (101...109).contains(id.id) { DispatchQueue.main.async { Hotkeys.shared.layoutHandler(Int(id.id) - 100) } }
             return noErr
         }, 1, &spec, nil, nil)
         register()
+    }
+
+    private var escapeRef: EventHotKeyRef?
+    /// Esc stops the restore, from any app; taken from the other apps only while one runs.
+    func escape(_ on: Bool) {
+        escapeRef.map { _ = UnregisterEventHotKey($0) }
+        escapeRef = nil
+        guard on else { return }
+        RegisterEventHotKey(UInt32(kVK_Escape), 0, EventHotKeyID(signature: OSType(0x5344_4B21), id: 200), GetApplicationEventTarget(), 0, &escapeRef)
     }
 
     private func register() {

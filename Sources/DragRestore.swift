@@ -330,6 +330,7 @@ func restoreDrag() -> DragResult {
     let first = target(), cur = liveBars()
     for (d, ids) in first.sorted(by: { $0.key < $1.key }) {
         for id in ids where cur[d]?.contains(id) != true {
+            if stopRestore { return .failed }
             let ok = moveToDisplay(id, d)
             print(String(format: "  %@ przestrzeń %d → monitor %@  (%.1f s)", ok ? "⇄" : "✗", id, names[d] ?? "?", Date().timeIntervalSince(t0)))
             step += 1; restoreStep(step, 0)
@@ -341,11 +342,13 @@ func restoreDrag() -> DragResult {
     defer { mouse.quit() }
     let total = { liveDisplays().map(\.spaces.count).reduce(0, +) }
     for d in target().keys.sorted() {
+        if stopRestore { return .failed }
         let want = target()[d]!
         guard nextMove(cur: liveBars()[d] ?? [], target: want) != nil else { continue }
         let r = inMissionControl(mouse, on: d) {
             let count = total()
             for _ in 0..<want.count {
+                if stopRestore { return .failed }
                 let bar = liveBars()[d] ?? []
                 guard let move = nextMove(cur: bar, target: want) else { break }
                 // Success = this Space right where it was meant to go, not just "the bar changed":
@@ -612,7 +615,7 @@ func enterMissingFullScreen(_ saved: Layout, only: String? = nil) {
     let monitors = Dictionary(uniqueKeysWithValues: activeMonitors().map { ($0.uuid, $0.bounds) })
     var used = Set(live.compactMap(\.windowID))
     let t0 = Date()
-    for (e, d) in missing {
+    for (e, d) in missing where !stopRestore {
         guard let t = normalWindow(e.bundleID, title: e.title, excluding: used), let id = t.id else {
             print("  ✗ \(e.app): brak okna (apka nie działa albo nie ma otwartego okna)"); continue
         }
@@ -651,8 +654,9 @@ func launchMissingApps(_ saved: Layout, only: String? = nil) -> Bool {
     for b in launched {
         // A window macOS brings back in full screen (Fork quit that way) is no normal window: its
         // own Space counts too, or this waited the full 20 s (2026-11-23).
+        if stopRestore { return true }
         let ok = waitUntil(timeout: max(1, 20 - Date().timeIntervalSince(t0))) {
-            normalWindow(b, excluding: []) != nil || liveDisplays().flatMap(\.spaces).contains { $0.isFullScreen && bundleID($0.pid) == b }
+            stopRestore || normalWindow(b, excluding: []) != nil || liveDisplays().flatMap(\.spaces).contains { $0.isFullScreen && bundleID($0.pid) == b }
         }
         print(String(format: "  %@ %@  (%.1f s)", ok ? "↗" : "✗ bez okna:", b, Date().timeIntervalSince(t0)))
     }
@@ -665,7 +669,7 @@ func launchMissingApps(_ saved: Layout, only: String? = nil) -> Bool {
     _ = waitUntil(timeout: 10) {
         let now = fullScreenNow()
         if now != last { last = now; since = Date() }
-        return Date().timeIntervalSince(since) >= 2
+        return stopRestore || Date().timeIntervalSince(since) >= 2
     }
     print(String(format: "  pasek stoi  (%.1f s)", Date().timeIntervalSince(t0)))
     return !launched.isEmpty
@@ -682,6 +686,7 @@ func restoreBridge(only: String? = nil) -> Bool {
         let target = liveTarget(saved: saved, titles: liveTitles())
         for (d, ids) in target.sorted(by: { $0.key < $1.key }) {
             for (i, id) in ids.enumerated() where liveBars()[d]?.firstIndex(of: id) != i {
+                if stopRestore { return false }
                 let ok = bridgedMoveSpace(id, toDisplay: d, index: i)
                     && waitUntil(timeout: 2) { liveBars()[d]?.firstIndex(of: id) == i }
                 print(String(format: "  %@ przestrzeń %d → monitor %@, miejsce %d  (%.2f s)", ok ? "⇢" : "✗", id, String(d.prefix(4)), i + 1, Date().timeIntervalSince(t0)))

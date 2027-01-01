@@ -7,7 +7,8 @@
 "Podłączony, układ zgodny z zapisem" = "Connected, matches the saved layout";
 "Podłączony, obecny układ jest inny niż zapis" = "Connected, Spaces differ from the saved layout";
 "Układam przestrzenie…" = "Arranging Spaces…";
-"Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "Don’t touch the mouse or keyboard, this takes a few seconds.";
+"Nie ruszaj myszy ani klawiatury. Esc przerywa układanie." = "Don’t touch the mouse or keyboard. Esc stops the restore.";
+"Przerwij" = "Stop";
 "Biurko" = "Desktop";
 "Teraz: %@" = "Now: %@";
 "SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock needs one permission to work:";
@@ -405,3 +406,5 @@
 "Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje." = "When a display is connected or disconnected, the window shows the current set by itself. A set you picked yourself stays.";
 "Nie udało się przestawić przestrzeni" = "Couldn’t move the Spaces";
 "Wybierz inną metodę: Ustawienia › Przywracanie" = "Choose another method: Settings › Restore";
+"Układanie przerwane" = "Restore stopped";
+"Kliknij „Przywróć”, żeby dokończyć" = "Click “Restore” to finish it";

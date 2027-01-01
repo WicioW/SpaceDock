@@ -746,6 +746,8 @@ final class Model: ObservableObject {
         guard !busy else { return }
         busy = true
         restoring = true   // the watcher skips its ticks from now on, not only once runRestore starts
+        stopRestore = false
+        Hotkeys.shared.escape(true)
         // One banner at a time: the quiet one says which layout; a slow method swaps in the red one.
         let info = sets[current]?.current.map { BannerInfo(name: $0.name, switched: switched, opening: openApps) }
         if let info { Overlay.show(red: false, info: info) }
@@ -755,7 +757,15 @@ final class Model: ObservableObject {
         DispatchQueue.global().async {
             let done = runRestore(openApps: openApps, only: only)
             DispatchQueue.main.async {
+                Hotkeys.shared.escape(false)
+                let stopped = stopRestore
+                stopRestore = false   // `goTo` outside a restore reads it too
                 Overlay.finish(); self.busy = false; self.refresh()
+                if stopped {
+                    Overlay.flash(BannerInfo(switched: false, opening: false, note: String(localized: "Układanie przerwane"),
+                                             warning: String(localized: "Kliknij „Przywróć”, żeby dokończyć")), for: 4)
+                    return
+                }
                 guard done else {
                     Overlay.flash(BannerInfo(switched: false, opening: false, note: String(localized: "Nie udało się przestawić przestrzeni"),
                                              warning: String(localized: "Wybierz inną metodę: Ustawienia › Przywracanie")), for: 6)
@@ -970,7 +980,7 @@ struct OverlayView: View {
                         Text("Krok \(progress.done)").font(.callout.monospacedDigit())
                     }
                 }
-                Text("Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund.").font(.callout)
+                Text("Nie ruszaj myszy ani klawiatury. Esc przerywa układanie.").font(.callout)
                 if let line { Text(verbatim: line).font(.callout.weight(.semibold)).opacity(0.9).lineLimit(1) }
             }
         }

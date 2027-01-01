@@ -39,6 +39,9 @@ func autoSaveDue(now: Date, lastDisplayChange: Date, lastRestore: Date, stableSi
 // ponytail: plain globals touched from the app's background restore; a lock if it ever misfires.
 var restoring = false
 var lastRestoreAt = Date.distantPast
+/// Esc during a restore (`Hotkeys.escape`): the step under way ends, nothing after it starts, and
+/// the screen and the frontmost app stay as they are. What is left waits for the next "Przywróć".
+var stopRestore = false
 /// Called (off the main thread) right before a method that moves the mouse or windows: the app
 /// shows its "do not touch" overlay then. The direct method needs none (no mouse, ~0.3 s).
 var slowRestoreStarts: () -> Void = {}
@@ -64,15 +67,16 @@ func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
     let front = NSWorkspace.shared.frontmostApplication
     var opened = false   // apps just opened: stay on them, the Space shown before was only the way in
     defer {
-        if profileKey() == key, !refused {
+        if profileKey() == key, !refused, !stopRestore {
             // Ordinary windows on desktops (macOS 26+), once their Spaces stand in order.
             if UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true, let saved = loadAll()[key] { restoreDesktopWindows(saved, only: only) }
             if UserDefaults.standard.string(forKey: "outsideApps") == "hide", let saved = loadAll()[key] { hideOutside(saved) }
         }
-        if profileKey() == key, !opened { returnTo(shown, front) }
+        if profileKey() == key, !opened, !stopRestore { returnTo(shown, front) }
         restoring = false; lastRestoreAt = Date()
     }
     if openApps, let saved = loadAll()[key] { opened = launchMissingApps(saved, only: only) }
+    if stopRestore { return true }
     // Desktops the save has and the bar lacks (macOS drops a display's first desktop when it
     // goes away): added first, so the Spaces and windows have their places (macOS 26+ setting).
     if desktopWindowsSupported, UserDefaults.standard.object(forKey: "restoreWindows") as? Bool ?? true,
@@ -88,13 +92,14 @@ func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
             if !addDesktops(still) { desktopsAddFailed.insert(key) }
         }
     }
+    if stopRestore { return true }
     // Method from the app's settings: "bridge" (default, P9: SkyLight WMBridge), "drag"
     // (Mission Control, Karabiner's virtual mouse) or "fullscreen" (P8, no Karabiner).
     switch UserDefaults.standard.string(forKey: "restoreMethod") ?? "bridge" {
     case "fullscreen": log("Metoda: pełny ekran"); slowRestoreStarts(); restore(fast: true); return true
     case "bridge":
         log("Metoda: bezpośrednio (SkyLight)")
-        if restoreBridge(only: only) { return true }
+        if restoreBridge(only: only) || stopRestore { return true }
         guard profileKey() == key else { log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return true }
         log("Bezpośrednio nie dokończyło, zatrzymuję się")
         refused = true
@@ -104,6 +109,7 @@ func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
     slowRestoreStarts()
     switch restoreDrag() {
     case .done: return true
+    case _ where stopRestore: return true
     // Monitors changed meanwhile (unplugged again, went to sleep): this layout no longer
     // applies, and the watcher sees the new set once `restoring` is off.
     case _ where profileKey() != key:

@@ -7,7 +7,8 @@
 "Podłączony, układ zgodny z zapisem" = "已连接，布局与保存的一致";
 "Podłączony, obecny układ jest inny niż zapis" = "已连接，当前布局与保存的不同";
 "Układam przestrzenie…" = "正在排列空间…";
-"Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "请勿触碰鼠标或键盘，需要几秒钟。";
+"Nie ruszaj myszy ani klawiatury. Esc przerywa układanie." = "请勿触碰鼠标或键盘。按 Esc 可停止恢复。";
+"Przerwij" = "停止";
 "Biurko" = "桌面";
 "Teraz: %@" = "当前：%@";
 "SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock 需要一项权限才能工作：";
@@ -405,3 +406,5 @@
 "Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje." = "连接或断开显示器后，窗口会自动显示当前组合。你手动选择的组合保持不变。";
 "Nie udało się przestawić przestrzeni" = "无法移动空间";
 "Wybierz inną metodę: Ustawienia › Przywracanie" = "请选择其他方式：设置 › 恢复";
+"Układanie przerwane" = "已停止恢复";
+"Kliknij „Przywróć”, żeby dokończyć" = "点按“恢复”以完成";

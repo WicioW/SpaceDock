@@ -7,7 +7,12 @@ import ApplicationServices
 // - a synthetic drag is ignored unless down/drag/up share one kCGMouseEventNumber and the
 //   pointer actually moves in steps.
 
+/// Opens Mission Control, or closes it when it is open (a toggle, as F3): the Dock's own private
+/// notification, at once; `open -a` if it is ever gone. P17.
 func openMissionControl() {
+    typealias Send = @convention(c) (CFString, Int32) -> Int32
+    if let symbol = dlsym(dlopen(nil, RTLD_NOW), "CoreDockSendNotification"),
+       unsafeBitCast(symbol, to: Send.self)("com.apple.expose.awake" as CFString, 0) == 0 { return }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     p.arguments = ["-a", "Mission Control"]
@@ -15,11 +20,10 @@ func openMissionControl() {
     p.waitUntilExit()
 }
 
+/// Closes Mission Control when it is open. A synthetic Esc did not reach it: it stayed open, and
+/// the next `openMissionControl` closed it instead (2026-12-30, P17).
 func closeMissionControl() {
-    let src = CGEventSource(stateID: .hidSystemState)
-    for down in [true, false] {
-        CGEvent(keyboardEventSource: src, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) // Esc
-    }
+    if spacesList() != nil { openMissionControl() }
 }
 
 func missionControlRoots() -> [AXUIElement] {
@@ -66,7 +70,9 @@ func spacesList() -> AXUIElement? {
         for c in children(el) { if let hit = find(c, depth + 1) { return hit } }
         return nil
     }
-    return missionControlRoots().lazy.compactMap { find($0, 0) }.first
+    // Not `lazy.compactMap`: it looks twice, and crashed when Mission Control went away in between.
+    for root in missionControlRoots() { if let hit = find(root, 0) { return hit } }
+    return nil
 }
 
 /// Each display's desktops now (Space IDs in bar order).
@@ -106,52 +112,75 @@ private func addDesktopsDirect(_ counts: [String: Int]) -> [String: Int] {
 /// trusted from its AX frame: on two monitors it added the desktops to the wrong one, again at
 /// every restore (2026-12-14, one desktop became five). So the button whose frame sits on the
 /// display goes first, and every press is checked: a desktop that appeared on another display is
-/// closed again at once and the next "+" is tried.
+/// closed again at once and the next "+" is tried. The bars come one after another, 8–20 ms apart
+/// (2026-12-31): pressing before the last one is there added the desktop to the other monitor.
+/// Mission Control closes right after the last press, before its check: each monitor draws it at its
+/// own pace, so 40 ms more showed the bar on one monitor, another or all (2027-01-01, P17).
 @discardableResult
 func addDesktops(_ counts: [String: Int]) -> Bool {
     let wanted = addDesktopsDirect(counts.filter { $0.value > 0 })
     guard !wanted.isEmpty, AXIsProcessTrusted() else { return wanted.isEmpty }
     log("  Direct nie dodał wszystkich biurek, dodaję w Mission Control")
-    openMissionControl()
-    defer { closeMissionControl() }
     var buttons: [AXUIElement] = []
     func find(_ el: AXUIElement, _ depth: Int) {
         if (attr(el, kAXIdentifierAttribute) as String?) == "mc.spaces.add" { buttons.append(el); return }
         guard depth < 8 else { return }
         children(el).forEach { find($0, depth + 1) }
     }
-    guard waitUntil(timeout: 2, { buttons = []; missionControlRoots().forEach { find($0, 0) }; return !buttons.isEmpty }) else {
-        log("  ✗ Mission Control: brak przycisku dodawania biurka"); return false
+    var lists: [AXUIElement] = []
+    let bars = liveDisplays().count
+    var closed = true
+    defer { if !closed { closeMissionControl() } }
+    func show() {
+        // Still sliding away after the last press: the toggle would only bring it back.
+        if waitUntil(timeout: 2, every: 0.005, { spacesList() == nil }) { openMissionControl() }
+        closed = false
+        _ = waitUntil(timeout: 2, every: 0.005) {
+            buttons = []; missionControlRoots().forEach { find($0, 0) }
+            lists = spacesLists()
+            return buttons.count >= bars && lists.count >= bars
+        }
     }
+    show()
+    guard !buttons.isEmpty else { log("  ✗ Mission Control: brak przycisku dodawania biurka"); return false }
     let monitors = activeMonitors()
-    var ok = true
+    var ok = true, left = wanted.values.reduce(0, +)
     for (uuid, n) in wanted {
         let bounds = monitors.first { $0.uuid == uuid }?.bounds
-        let onIt = { (b: AXUIElement) in bounds.map { r in frame(b).map { r.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false } ?? false }
+        // By its bar's frame, the same place in the tree: every "+" reports the same frame.
+        let onIt = { (i: Int) in
+            guard lists.count == buttons.count, let bounds, let f = frame(lists[i]) else { return false }
+            return bounds.contains(CGPoint(x: f.midX, y: f.midY))
+        }
         var added = 0
-        candidates: for add in buttons.filter(onIt) + buttons.filter({ !onIt($0) }) {
+        candidates: for i in buttons.indices.filter(onIt) + buttons.indices.filter({ !onIt($0) }) {
             while added < n {
+                if closed { show() }
+                guard buttons.indices.contains(i) else { continue candidates }
                 let before = desktopIDs()
-                AXUIElementPerformAction(add, kAXPressAction as CFString)
+                AXUIElementPerformAction(buttons[i], kAXPressAction as CFString)
+                if left == 1 { openMissionControl(); closed = true }   // the toggle: closes it
                 var grew = false, strays: [(String, Int)] = []
-                _ = waitUntil(timeout: 2) {
+                _ = waitUntil(timeout: 2, every: 0.005) {
                     let now = desktopIDs()
                     grew = (now[uuid]?.count ?? 0) > (before[uuid]?.count ?? 0)
                     strays = now.flatMap { d, ids in d == uuid ? [] : ids.filter { !(before[d] ?? []).contains($0) }.map { (d, $0) } }
                     return grew || !strays.isEmpty
                 }
-                if grew { added += 1; log("  + biurko na monitorze \(uuid.prefix(4))"); continue }
+                if grew { added += 1; left -= 1; log("  + biurko na monitorze \(uuid.prefix(4))"); continue }
                 for (d, id) in strays {
                     log("  ✗ „+” dodał biurko \(id) na monitorze \(d.prefix(4)) zamiast \(uuid.prefix(4)), zamykam je")
+                    if closed { show() }
                     removeDesktopInMissionControl(id)
+                    Thread.sleep(forTimeInterval: 0.3)   // the bar settles before the next "+"
                 }
                 continue candidates   // this "+" is another display's (or does nothing): the next one
             }
             break
         }
+        left -= n - added   // given up, the next display's last press is still the last
         if added < n { log("  ✗ nie udało się dodać biurka na monitorze \(uuid.prefix(4))"); ok = false }
     }
-    Thread.sleep(forTimeInterval: 0.3)   // the new thumbnails settle before Esc
     return ok
 }
 
@@ -175,9 +204,8 @@ func removeDesktop(_ id: Int) -> Bool {
         log("  − biurko \(id) zamknięte (Direct)"); return true
     }
     log("  Direct nie zamknął biurka \(id), zamykam w Mission Control")
-    openMissionControl()
-    defer { closeMissionControl() }
-    return removeDesktopInMissionControl(id)
+    if waitUntil(timeout: 2, every: 0.005, { spacesList() == nil }) { openMissionControl() }
+    return removeDesktopInMissionControl(id, closing: true)
 }
 
 /// Closes empty desktop `id` in an open Mission Control: its thumbnail gets `AXRemoveDesktop` (the
@@ -185,16 +213,22 @@ func removeDesktop(_ id: Int) -> Bool {
 /// the desktop next to it) and never a display's last one (macOS keeps one). Its bar is the one
 /// with as many thumbnails as that display has Spaces, not the one its AX frame points at (see
 /// `addDesktops`); two bars of the same length: the frame decides, still unsure: nothing happens.
+/// Only once every bar is there in full, or another monitor's could pass for it. `closing`: Mission
+/// Control closes too, right after the action (see `addDesktops`).
 @discardableResult
-func removeDesktopInMissionControl(_ id: Int) -> Bool {
+func removeDesktopInMissionControl(_ id: Int, closing: Bool = false) -> Bool {
+    var open = closing
+    defer { if open { closeMissionControl() } }
     if let why = desktopClosable(id) { log("  ✗ biurka \(id) nie zamykam: \(why)"); return false }
     guard let d = liveDisplays().first(where: { $0.spaces.contains { $0.id == id } }),
           let i = d.spaces.firstIndex(where: { $0.id == id }) else { return false }
     let monitors = activeMonitors()
     let bounds = monitors.first { $0.uuid == d.uuid }?.bounds
+    let lengths = liveDisplays().map(\.spaces.count).sorted()
     var thumb: AXUIElement?
-    let found = waitUntil(timeout: 2) {
+    let found = waitUntil(timeout: 2, every: 0.005) {
         let bars = spacesLists().map { list in (list, children(list).compactMap { el in frame(el).map { (el, $0.minX) } }.sorted { $0.1 < $1.1 }.map(\.0)) }
+        guard bars.map(\.1.count).sorted() == lengths else { return false }
         var fits = bars.filter { $0.1.count == d.spaces.count }
         if fits.count > 1 {
             fits = fits.filter { b in frame(b.0).map { f in bounds?.contains(CGPoint(x: f.midX, y: f.midY)) == true } ?? false }
@@ -205,9 +239,9 @@ func removeDesktopInMissionControl(_ id: Int) -> Bool {
     }
     guard found, let thumb else { log("  ✗ nie wiem, która miniaturka to biurko \(id): nie zamykam"); return false }
     AXUIElementPerformAction(thumb, "AXRemoveDesktop" as CFString)
-    let gone = waitUntil(timeout: 2) { !liveBars().values.contains { $0.contains(id) } }
+    if closing { openMissionControl(); open = false }   // the toggle: closes it
+    let gone = waitUntil(timeout: 2, every: 0.005) { !liveBars().values.contains { $0.contains(id) } }
     log("  \(gone ? "−" : "✗") biurko \(id) zamknięte na monitorze \(d.uuid.prefix(4))")
-    Thread.sleep(forTimeInterval: 0.3)   // the bar settles
     return gone
 }
 

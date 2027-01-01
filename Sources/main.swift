@@ -261,11 +261,11 @@ func move(_ w: AXUIElement, to p: CGPoint) {
 }
 
 @discardableResult
-func waitUntil(timeout: TimeInterval = 4, _ cond: () -> Bool) -> Bool {
+func waitUntil(timeout: TimeInterval = 4, every step: TimeInterval = 0.05, _ cond: () -> Bool) -> Bool {
     let end = Date().addingTimeInterval(timeout)
     while Date() < end {
         if cond() { return true }
-        Thread.sleep(forTimeInterval: 0.05)
+        Thread.sleep(forTimeInterval: step)
     }
     return cond()
 }
@@ -373,7 +373,7 @@ func goTo(_ spaceID: Int) -> Bool {
         return true
     }
     var steps = 0
-    for _ in 0..<30 {
+    for _ in 0..<30 where !stopRestore {
         guard let d = liveDisplays().first(where: { $0.spaces.contains { $0.id == spaceID } }),
               let cur = d.spaces.firstIndex(where: { $0.id == d.current }),
               let dst = d.spaces.firstIndex(where: { $0.id == spaceID }) else { return false }
@@ -769,7 +769,7 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     // windows, and the search over its elements took ~2 s).
     var shown = 0
     var unhidden = Set<pid_t>()
-    for p in pairs where live[p.live].minimized && (only == nil || live[p.live].bundleID == only) {
+    for p in pairs where !stopRestore && live[p.live].minimized && (only == nil || live[p.live].bundleID == only) {
         let pid = live[p.live].pid
         if let app = NSRunningApplication(processIdentifier: pid), app.isHidden {
             if unhidden.insert(pid).inserted { app.unhide() }
@@ -797,7 +797,7 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     let fullScreen = Set(now.compactMap(\.pid)), tiled = now.contains(where: \.isSplitView)
     let bindings = CFPreferencesCopyAppValue("app-bindings" as CFString, "com.apple.spaces" as CFString) as? [String: Any] ?? [:]
     let moves = Dictionary(grouping: pairs.filter { live[$0.live].space != want[$0.saved].space }) { want[$0.saved].space }
-    for (space, ps) in moves {
+    for (space, ps) in moves where !stopRestore {
         let ids = ps.map { Int(live[$0.live].id) }
         if #available(macOS 27.3, *) {   // one window of another app can't be moved any more, a whole app can
             let target = Dictionary(pairs.map { (live[$0.live].id, want[$0.saved].space) }, uniquingKeysWith: { a, _ in a })
@@ -821,7 +821,7 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     // 2. place and size, from the shares of the display's visible area now
     let visible = visibleFrames()
     var placed = 0
-    for p in pairs {
+    for p in pairs where !stopRestore {
         let w = want[p.saved], l = live[p.live]
         guard let area = visible[w.display] else { continue }
         let f = w.window.frame
@@ -844,7 +844,7 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
     // 3. stacking, back to front, only on the desktops shown now: raising a window elsewhere
     // could switch to its desktop.
     let current = Set(displays.map(\.current))
-    for p in pairs.reversed() where current.contains(want[p.saved].space) {
+    for p in pairs.reversed() where !stopRestore && current.contains(want[p.saved].space) {
         let l = live[p.live]
         if let ax = element(l) { AXUIElementPerformAction(ax, kAXRaiseAction as CFString) }
     }
@@ -1224,7 +1224,7 @@ func restore(fast: Bool = false) -> Bool {
     // stopping here would leave windows stranded off full screen.
     var taken: [Taken] = []
     var skipped = Set<Int>()
-    while let s = liveDisplays().flatMap(\.spaces).first(where: { redo.contains($0.id) && !skipped.contains($0.id) }) {
+    while !stopRestore, let s = liveDisplays().flatMap(\.spaces).first(where: { redo.contains($0.id) && !skipped.contains($0.id) }) {
         let found: AXUIElement? = fast
             ? s.pid.flatMap { pid in s.windowID.flatMap { axWindow(pid: pid, id: $0) } }
             : goTo(s.id) ? s.pid.flatMap { pid in axWindows(pid: pid).first { windowID($0) == s.windowID } } : nil
@@ -1252,7 +1252,7 @@ func restore(fast: Bool = false) -> Bool {
     for (display, entries) in layout.sorted(by: { $0.key < $1.key }) {
         let bounds = monitors[display]
         if bounds == nil { print("Monitor \(display) niepodłączony, jego okna idą na bieżący ekran") }
-        for e in entries.filter({ !$0.isDesktop }).dropFirst(keep[display] ?? 0) {
+        for e in entries.filter({ !$0.isDesktop }).dropFirst(keep[display] ?? 0) where !stopRestore {
             let i = taken.firstIndex { e.window != nil && $0.id == e.window && $0.bundleID == e.bundleID }
                 ?? taken.firstIndex { $0.bundleID == e.bundleID && $0.title == e.title }
                 ?? taken.firstIndex { $0.bundleID == e.bundleID }
@@ -1264,7 +1264,8 @@ func restore(fast: Bool = false) -> Bool {
     }
     // 3. Full-screen windows that were not in the saved layout go back at the end.
     steps = step + taken.count
-    taken.forEach { fullScreen($0, on: nil) }
+    for t in taken where !stopRestore { fullScreen(t, on: nil) }
+    if stopRestore { print("Przerwane, okna poza pełnym ekranem zostają na biurku"); return false }
     print(String(format: "Gotowe w %.1f s", Date().timeIntervalSince(t0)))
     return true
 }

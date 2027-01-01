@@ -118,6 +118,10 @@ struct PanelRestoreBanner: View {
             (Text(verbatim: "SPACEDOCK // ").font(PanelFont.mono(10))
                 + Text(verbatim: mark).font(panelChinese ? PanelFont.mono(10) : .custom("Hiragino Mincho ProN", fixedSize: 10)))
                 .tracking(0.8).foregroundStyle(th.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .trailing) {
+                    if warning { Text(verbatim: "[ESC] " + U("Przerwij")).font(PanelFont.mono(10, .medium)).tracking(0.8).foregroundStyle(th.e) }
+                }
                 .padding(.bottom, 5)
             HStack(spacing: 8) {
                 Text(verbatim: ">")

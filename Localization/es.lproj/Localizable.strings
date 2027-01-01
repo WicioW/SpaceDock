@@ -7,7 +7,8 @@
 "Podłączony, układ zgodny z zapisem" = "Conectado, el diseño coincide con lo guardado";
 "Podłączony, obecny układ jest inny niż zapis" = "Conectado, el orden actual de los espacios es distinto de lo guardado";
 "Układam przestrzenie…" = "Ordenando los espacios…";
-"Nie ruszaj myszy ani klawiatury, to potrwa kilka sekund." = "No toques el ratón ni el teclado, tardará unos segundos.";
+"Nie ruszaj myszy ani klawiatury. Esc przerywa układanie." = "No toques el ratón ni el teclado. Esc detiene la restauración.";
+"Przerwij" = "Detener";
 "Biurko" = "Escritorio";
 "Teraz: %@" = "Ahora: %@";
 "SpaceDock potrzebuje uprawnienia do działania:" = "SpaceDock necesita un permiso para funcionar:";
@@ -405,3 +406,5 @@
 "Po podłączeniu lub odłączeniu monitora okno samo pokazuje bieżący zestaw. Zestaw wybrany ręcznie zostaje." = "Al conectar o desconectar una pantalla, la ventana muestra sola el conjunto actual. Un conjunto elegido a mano se queda.";
 "Nie udało się przestawić przestrzeni" = "No se pudieron mover los espacios";
 "Wybierz inną metodę: Ustawienia › Przywracanie" = "Elige otro método: Ajustes › Restauración";
+"Układanie przerwane" = "Restauración interrumpida";
+"Kliknij „Przywróć”, żeby dokończyć" = "Haz clic en «Restaurar» para terminarla";

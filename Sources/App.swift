@@ -567,7 +567,9 @@ final class Model: ObservableObject {
     func save(ask: Bool = true) {
         guard let l = sets[current]?.current else { askNew(); return }   // no selected layout: it gets a name first
         let window = NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true && $0.isVisible }
-        replaceLayout(current, l.id, with: currentLayout(), undo: window?.undoManager)
+        let now = currentLayout()
+        guard !now.isEmpty else { return }   // no bars read: never over a saved layout
+        replaceLayout(current, l.id, with: now, undo: window?.undoManager)
         if window == nil || !NSApp.isActive { Overlay.note(String(localized: "Zapisano „\(name(of: l))”")) }
     }
 

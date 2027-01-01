@@ -113,7 +113,7 @@ ekranu zostają na biurku, dokłada je następne „Przywróć”. O Esc mówi c
 Ustawienie **Metoda**: „Przeciąganie” (Mission Control + wirtualna mysz Karabinera, przestawia też
 biurka; gdy się nie uda, zapasowo zwykły pełny ekran) albo „Pełny ekran” (bez Karabinera i roota:
 okna wychodzą z pełnego ekranu bez przechodzenia na ich przestrzenie i wracają w kolejności zapisu;
-biurek nie przestawia; CLI `restore-fast`, experiments.md P8) albo „Bezpośrednio” (**domyślna**; gdy macOS odmówi pierwszego ruchu, przywracanie staje, niczego więcej nie rusza i
+biurek nie przestawia; CLI `restore-fast`, experiments.md P8) albo „Bezpośrednio” (**domyślna**; od macOS 27.3, gdy system odmówi pierwszego ruchu, przywracanie staje, na starszych przechodzi na przeciąganie i pełny ekran, bo na macOS 15 tej metody nie ma wcale; stając, niczego więcej nie rusza i
 pokazuje pomarańczowy baner; do 2026-12-29 szło wtedy przeciąganiem i pełnym ekranem; prywatna operacja
 SkyLight z macOS 26+, od 27.3 inną drogą, experiments.md P16, każda przestrzeń od razu na swoim miejscu i monitorze, ~0,1 s na ruch, bez
 myszy i Karabinera; CLI `restore-bridge`, experiments.md P9).
@@ -371,6 +371,18 @@ Dopóki jest nowsza od uruchomionej, ikona na pasku menu jest niebieska, a w men
 - Menu SwiftUI nie rysuje własnych widoków: baner trafia do `NSMenuItem`, który SwiftUI robi dla
   wiersza, rozpoznanego po tytule (`UpdateBanner.watchMenus`). Gdyby macOS to zmienił, zostaje
   zwykły wiersz tekstu z tą samą akcją.
+
+**Po aktualizacji macOS** (od 2027-01-01, `Sources/SystemUpdate.swift`, te same zasady co w Multiverse):
+apka pamięta wersję systemu (`lastMacOS`). Gdy system jest nowszy niż ten, pod którym działała ta wersja
+SpaceDock, a automatyczne sprawdzenie znajdzie nowsze wydanie, zamiast okna Sparkle otwiera się „Zaktualizuj
+SpaceDock dla macOS X” (Nie teraz / Zainstaluj), raz na wydanie. Przez tydzień po zmianie systemu sprawdza co
+godzinę, dopóki nic nie znajdzie. Nie ma pliku zgodności w sieci ani nowego połączenia.
+- Render: `… system-update-shot <plik.png>` (argumenty jak `support-shot`). Na żywo: `-lastMacOS 27.2`, gdy jest
+  nowsze wydanie.
+- Sprawdzone 2027-01-01 na kopii z osobnym bundle id: „Nie teraz” (jedno okno, zostaje niebieski baner) i
+  „Zainstaluj” (podmiana i ponowne uruchomienie).
+- Gdy przyszły macOS usunie prywatne wywołanie SkyLight, apka działa dalej bez listy przestrzeni (dawniej
+  padała przy starcie), więc może się zaktualizować; pusty odczyt nigdy nie nadpisuje zapisu.
 
 Menu w pasku: każdy wiersz ma ikonę, więc tekst zaczyna się w
 jednej kolumnie; numer układu jest ikoną (①), jego skrót w prawej kolumnie menu (`keyboardShortcut`), tak samo skróty Zapisz, Przywróć i Przywróć z

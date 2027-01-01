@@ -43,6 +43,8 @@ bez zmian w System Integrity Protection.
 - **Otwiera brakujące apki**, jeśli chcesz: **Przywróć z brakującymi** najpierw uruchamia zamknięte apki
 - **Chowa apki spoza układu** (opcja): wychodzą z pełnego ekranu i są minimalizowane, nigdy
   zamykane
+- **Zmienia przestrzenie w swoim oknie** (macOS 26 lub nowszy): przeciągasz kafelek w inne miejsce albo na
+  inny monitor, **+** dodaje biurko, **✕** zamyka puste
 - Odróżnia dwa okna tej samej apki (np. dwa okna przeglądarki) po numerze okna i tytule
 - Po angielsku, polsku, hiszpańsku i chińsku (uproszczonym)
 
@@ -120,11 +122,12 @@ Ustawienia → **Metoda**:
 
 | Metoda | Jak | Szybkość |
 |---|---|---|
-| **Bezpośrednio** (domyślna) | Przenosi każdą przestrzeń prosto na jej miejsce i monitor prywatną operacją zarządzania oknami z macOS 26+. Bez myszy, bez Mission Control. | ~0,1 s na przestrzeń |
+| **Bezpośrednio** (domyślna) | Przenosi każdą przestrzeń prosto na jej miejsce i monitor prywatną operacją zarządzania oknami z macOS 26+. Bez myszy, bez Mission Control (od macOS 27.3 otwiera się na chwilę, żeby dodać brakujące biurko). | ~0,1 s na przestrzeń |
 | Przeciąganie | Przeciąga miniatury w Mission Control wirtualną myszą. Wymaga [Karabiner-Elements](https://karabiner-elements.pqrs.org) i pomocnika z prawami roota (zob. `docs/app.md`). | ~1,2 s na przestrzeń |
 | Pełny ekran | Wyprowadza okna z pełnego ekranu i wprowadza z powrotem w zapisanej kolejności (nowa przestrzeń pełnoekranowa zawsze trafia na koniec paska). | ~1,5–5 s na przestrzeń |
 
-Gdy Bezpośrednio zawiedzie, SpaceDock próbuje Przeciągania, potem Pełnego ekranu.
+Gdy Bezpośrednio zawiedzie, SpaceDock próbuje Przeciągania, potem Pełnego ekranu. Od macOS 27.3
+zamiast tego zatrzymuje się, resztę zostawia bez zmian i mówi o tym. <kbd>Esc</kbd> przerywa układanie.
 </details>
 
 ## Pytania
@@ -157,8 +160,8 @@ wyprowadzać. Nic nie opuszcza Twojego Maca.
 
 ### Czy używa prywatnych API? Czy trzeba wyłączyć SIP, jak przy yabai?
 Tak: SkyLight, frameworku, którego sam macOS używa do przestrzeni, żeby je odczytać i przenosić. Nie
-wymaga zmian w System Integrity Protection. Aktualizacja macOS może zepsuć te wywołania; SpaceDock
-wtedy przechodzi na wolniejsze metody przywracania.
+wymaga zmian w System Integrity Protection. Aktualizacja macOS może zepsuć te wywołania. Gdy po
+takiej aktualizacji jest nowsza wersja SpaceDock, zaproponuje ją okno.
 
 ### Czemu biurka na Macu ciągle zmieniają kolejność?
 Zwykle przez „Automatycznie zmieniaj kolejność przestrzeni na podstawie ostatniego użycia”: wyłącz to w

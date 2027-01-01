@@ -22,6 +22,12 @@ SIGN_UPDATE=.build/sparkle-tools/bin/sign_update
 # Where the app downloads this version from; SPACEDOCK_DOWNLOADS for local tests.
 DOWNLOADS="${SPACEDOCK_DOWNLOADS:-https://github.com/WicioW/SpaceDock/releases/download/v$VERSION}"
 
+if [ "$2" = "--publish" ]; then   # gh tags main as it is on GitHub, not what is built here
+    [ -z "$(git status --porcelain -uno)" ] || { echo "Są niezacommitowane zmiany"; exit 1; }
+    [ "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" ] || { echo "HEAD to nie origin/main: najpierw git push origin main"; exit 1; }
+    [ -s "docs/releases/$VERSION.md" ] || { echo "Brak docs/releases/$VERSION.md (co nowego, po angielsku)"; exit 1; }
+fi
+
 rm -rf dist
 SPACEDOCK_OUT="$PWD/dist" SPACEDOCK_VERSION="$VERSION" SPACEDOCK_UNIVERSAL=1 SPACEDOCK_SIGN_IDENTITY="$IDENTITY" SPACEDOCK_TIMESTAMP=1 tools/make-app.sh
 APP=dist/SpaceDock.app
@@ -79,7 +85,9 @@ if [ "$2" = "--publish" ]; then
     # (website, README, posts) always gets the newest version.
     cp "$DMG" dist/SpaceDock.dmg
     # shortcut: the 0.4.3 line covers users who skipped 0.4.4 (certificate change); drop it once few are left.
-    NOTES="**Install:** download \`SpaceDock-$VERSION.dmg\` below and drag SpaceDock to Applications. Homebrew: \`brew tap wiciow/spacedock && brew trust wiciow/spacedock && brew install --cask spacedock\`.
+    NOTES="$(cat "docs/releases/$VERSION.md")
+
+**Install:** download \`SpaceDock-$VERSION.dmg\` below and drag SpaceDock to Applications. Homebrew: \`brew tap wiciow/spacedock && brew trust wiciow/spacedock && brew install --cask spacedock\`.
 
 **Update:** SpaceDock offers this version on its own (or menu bar → Check for Updates…). Updating from 0.4.3 or earlier: SpaceDock is signed with a new certificate since 0.4.4, so it asks for the Accessibility permission once more (menu bar → Allow Accessibility…, on macOS 27: Allow Device Control and Data Access…).
 

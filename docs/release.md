@@ -12,6 +12,8 @@ Nowa wersja trafia do użytkowników dwiema drogami, i jedno polecenie robi obie
 
 ## Kroki
 
+0. Opis nowości po angielsku w `docs/releases/<wersja>.md` (trafia na początek opisu wydania). Skrypt z
+   `--publish` odmawia bez niego, z niezacommitowanymi zmianami i gdy HEAD to nie `origin/main`.
 1. Wszystko scommitowane i wypchnięte (`git push origin main`): `gh release create` tworzy tag
    z HEAD domyślnej gałęzi na GitHubie, nie z lokalnej. Strona (`site/`) wdraża się z `main` przy
    każdym pushu, a README widać od razu: gdy opisują nową wersję, push i zaraz po nim

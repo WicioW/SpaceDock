@@ -44,6 +44,8 @@ y apps a pantalla completa para cada conjunto de pantallas («Solo el portátil�
   apps cerradas
 - **Oculta las apps que no están en el diseño** (opcional): salen de pantalla completa y se
   minimizan, nunca se cierran
+- **Edita los espacios en su ventana** (macOS 26 o posterior): arrastra una miniatura a otro lugar o
+  pantalla, **+** añade un escritorio y **✕** cierra uno vacío
 - Distingue dos ventanas de la misma app (p. ej., dos ventanas del navegador) por ventana y título
 - En inglés, polaco, español y chino simplificado
 
@@ -124,11 +126,12 @@ Ajustes → **Método**:
 
 | Método | Cómo | Velocidad |
 |---|---|---|
-| **Directo** (predeterminado) | Mueve cada espacio directamente a su sitio y pantalla con una operación privada de gestión de ventanas de macOS 26+. Sin ratón, sin Mission Control. | ~0,1 s por espacio |
+| **Directo** (predeterminado) | Mueve cada espacio directamente a su sitio y pantalla con una operación privada de gestión de ventanas de macOS 26+. Sin ratón, sin Mission Control (desde macOS 27.3 se abre un momento para añadir un escritorio que falta). | ~0,1 s por espacio |
 | Arrastrar | Arrastra las miniaturas en Mission Control con un ratón virtual. Necesita [Karabiner-Elements](https://karabiner-elements.pqrs.org) y un ayudante con permisos de root (ver `docs/app.md`). | ~1,2 s por espacio |
 | Pantalla completa | Saca las ventanas de pantalla completa y las vuelve a poner en el orden guardado (un espacio nuevo a pantalla completa siempre va al final de la barra). | ~1,5–5 s por espacio |
 
-Si Directo falla, SpaceDock prueba Arrastrar y luego Pantalla completa.
+Si Directo falla, SpaceDock prueba Arrastrar y luego Pantalla completa. Desde macOS 27.3, en cambio, se
+detiene, deja el resto como está y lo indica. <kbd>Esc</kbd> detiene una restauración.
 </details>
 
 ## Preguntas frecuentes
@@ -164,7 +167,7 @@ sale de tu Mac.
 ### ¿Usa API privadas? ¿Hay que desactivar SIP, como con yabai?
 Sí: SkyLight, el framework que el propio macOS usa para los espacios, para leerlos y moverlos. No
 requiere cambios en System Integrity Protection. Una actualización de macOS puede romper estas
-llamadas; entonces SpaceDock pasa a los métodos de restauración más lentos.
+llamadas. Si después hay una versión más nueva de SpaceDock, una ventana la ofrece.
 
 ### ¿Por qué los escritorios de mi Mac cambian de orden constantemente?
 Normalmente por «Reorganizar Espacios automáticamente en función del uso más reciente»: desactívalo en

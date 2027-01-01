@@ -222,4 +222,4 @@ kolejności. Zapisać też y: obok siebie sortować po x (przy równym x po y), 
 - ✅ (2026-12-29) Przestawianie, przeciąganie kafelków i okna na biurkach inną drogą, „+” i ✕ przez
   Mission Control, a przywracanie staje, gdy macOS odmówi (experiments.md P16).
 - Do sprawdzenia: kilka monitorów, restart Maca, gest trzema palcami na 27.3 (czy nasłuch dalej działa).
-- Okno „ta wersja nie działa z tym macOS, zaktualizuj apkę” (jak w Multiverse): najpierw makieta.
+- ✅ (2027-01-01) Okno „Zaktualizuj SpaceDock dla macOS X” (jak w Multiverse). Opis: docs/app.md, „Po aktualizacji macOS”.

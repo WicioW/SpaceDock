@@ -373,10 +373,6 @@
 "Co się zmieniło w tej wersji." = "Qué ha cambiado en esta versión.";
 "Przeciągaj kafelki" = "Arrastra las miniaturas";
 "Jak w Mission Control, w układzie na ekranie: kafelki się rozsuwają, a przestrzeń przestawia się od razu, także na inny monitor. Kafelki stoją w kolejności z ekranu, a żółte „Przestawione z N” ma tylko przesunięty." = "Como en Mission Control, en el diseño de la pantalla: las miniaturas dejan sitio y el espacio se mueve al instante, también a otro monitor. Las miniaturas siguen el orden de la pantalla y solo la movida lleva el «Movida desde N» amarillo.";
-"Zamknij puste biurko" = "Cierra escritorios vacíos";
-"Puste biurko ma ✕ na kafelku i zamyka się jednym kliknięciem." = "Un escritorio vacío tiene ✕ en su miniatura y se cierra con un clic.";
-"Mniej nowych biurek" = "Menos escritorios nuevos";
-"„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "«Restaurar» primero toma un escritorio vacío libre del otro monitor y solo añade uno nuevo si no hay ninguno.";
 "Zminimalizowane okna" = "Ventanas minimizadas";
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "En el mapa del escritorio están en una franja del Dock abajo y ya no tapan las ventanas abiertas. Un escritorio que no está guardado también muestra sus ventanas.";
 "włączone" = "activado";
@@ -408,3 +404,11 @@
 "Wybierz inną metodę: Ustawienia › Przywracanie" = "Elige otro método: Ajustes › Restauración";
 "Układanie przerwane" = "Restauración interrumpida";
 "Kliknij „Przywróć”, żeby dokończyć" = "Haz clic en «Restaurar» para terminarla";
+"Zaktualizuj SpaceDock" = "Actualizar SpaceDock";
+"Zaktualizuj SpaceDock dla macOS %@" = "Actualiza SpaceDock para macOS %@";
+"Twój Mac ma nowy macOS. SpaceDock %@ był zainstalowany przed nim i może źle układać przestrzenie. Wersja %@ jest gotowa." = "Tu Mac tiene un macOS nuevo. SpaceDock %@ se instaló antes y puede que no ordene bien los espacios. La versión %@ está lista.";
+"To potrwa kilka sekund, a SpaceDock sam otworzy się ponownie." = "Tarda unos segundos y SpaceDock se vuelve a abrir solo.";
+"Działa na macOS 27.3" = "Funciona en macOS 27.3";
+"Ten macOS zablokował dawny sposób przenoszenia przestrzeni, więc SpaceDock robi to teraz inaczej. Układanie przerwiesz klawiszem Esc." = "Este macOS bloqueó la forma anterior de mover espacios, así que SpaceDock ahora lo hace de otra manera. Pulsa Esc para detener una restauración.";
+"Dodawaj i zamykaj biurka" = "Añade y cierra escritorios";
+"„+” za kafelkami monitora dodaje na nim biurko, a ✕ na kafelku zamyka puste." = "«+» tras las miniaturas de un monitor añade allí un escritorio, y ✕ en una miniatura cierra uno vacío.";

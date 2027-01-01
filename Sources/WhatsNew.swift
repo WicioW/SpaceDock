@@ -18,13 +18,13 @@ enum WhatsNew {
     /// entry, under its exact number, before it is released.
     static let entries: [String: [Item]] = [
         "0.6.0": [
+            Item(symbol: "checkmark.seal", title: "Działa na macOS 27.3",
+                 text: "Ten macOS zablokował dawny sposób przenoszenia przestrzeni, więc SpaceDock robi to teraz inaczej. Układanie przerwiesz klawiszem Esc."),
             Item(symbol: "hand.draw", title: "Przeciągaj kafelki",
                  text: "Jak w Mission Control, w układzie na ekranie: kafelki się rozsuwają, a przestrzeń przestawia się od razu, także na inny monitor. Kafelki stoją w kolejności z ekranu, a żółte „Przestawione z N” ma tylko przesunięty.",
                  anchor: .monitors),
-            Item(symbol: "xmark.rectangle", title: "Zamknij puste biurko",
-                 text: "Puste biurko ma ✕ na kafelku i zamyka się jednym kliknięciem."),
-            Item(symbol: "arrow.left.arrow.right.square", title: "Mniej nowych biurek",
-                 text: "„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak."),
+            Item(symbol: "plus.rectangle.on.rectangle", title: "Dodawaj i zamykaj biurka",
+                 text: "„+” za kafelkami monitora dodaje na nim biurko, a ✕ na kafelku zamyka puste."),
             Item(symbol: "dock.rectangle", title: "Zminimalizowane okna",
                  text: "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna.",
                  anchor: .minimized),

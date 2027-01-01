@@ -11,8 +11,10 @@ enum Updates {
     static let driver = UpdateDriver(hostBundle: .main, delegate: nil)
     static let updater: SPUUpdater? = {
         guard Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil else { return nil }
+        SystemUpdate().note()
         let u = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: notice)
         do { try u.start() } catch { log("Aktualizacje: Sparkle nie ruszył: \(error)") }
+        setInterval(u)
         return u
     }()
 
@@ -39,6 +41,12 @@ enum Updates {
         updater.checkForUpdates()
     }
 
+    /// More often for a while after a macOS update (`SystemUpdate`).
+    static func setInterval(_ u: SPUUpdater) {
+        let wanted = SystemUpdate().checkInterval(found: newer(UserDefaults.standard.string(forKey: UpdateNotice.key) ?? "") != nil)
+        if u.updateCheckInterval != wanted { u.updateCheckInterval = wanted }
+    }
+
     static func setAutomaticChecks(_ on: Bool) { updater?.automaticallyChecksForUpdates = on }
 }
 
@@ -56,10 +64,26 @@ final class UpdateDriver: SPUStandardUserDriver {
     }
 
     override func showUpdateFound(with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        if !state.userInitiated, !item.isInformationOnlyUpdate, SystemUpdate().shouldOffer(item.displayVersionString) {
+            return SystemUpdateWindow.show(system: SystemUpdate.currentSystem, current: WhatsNew.version ?? "", new: item.displayVersionString) { install in
+                self.oneClick = install
+                self.installing = install
+                reply(install ? .install : .dismiss)   // not now: the blue banner stays
+            }
+        }
         guard oneClick, !item.isInformationOnlyUpdate else { return super.showUpdateFound(with: item, state: state, reply: reply) }
         log("Aktualizacje: instaluję \(item.displayVersionString) z banera")
         installing = true
         reply(.install)
+    }
+
+    override func showUpdateInFocus() {
+        if !SystemUpdateWindow.focus() { super.showUpdateInFocus() }
+    }
+
+    override func dismissUpdateInstallation() {
+        SystemUpdateWindow.dismiss()
+        super.dismissUpdateInstallation()
     }
 
     override func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
@@ -85,10 +109,12 @@ final class UpdateNotice: NSObject, SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        launchCheckDone = true   // an overdue check ran by itself: a second one would ask again at once
         UserDefaults.standard.set(item.displayVersionString, forKey: Self.key)
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        launchCheckDone = true
         UserDefaults.standard.removeObject(forKey: Self.key)
     }
 
@@ -98,6 +124,7 @@ final class UpdateNotice: NSObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         Updates.driver.cycleEnded()
+        Updates.setInterval(updater)
     }
 }
 

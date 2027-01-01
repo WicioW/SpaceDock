@@ -5,15 +5,17 @@ import ApplicationServices
 
 private let skylight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
 
-private func sym<T>(_ name: String, _: T.Type) -> T {
-    guard let p = dlsym(skylight, name) else { fatalError("SkyLight symbol missing: \(name)") }
+/// `missing`: stands in when a macOS update drops the call. No Spaces to show then, but the app
+/// still runs, so it can offer its newer version (`SystemUpdate`).
+private func sym<T>(_ name: String, missing: T) -> T {
+    guard let p = dlsym(skylight, name) else { log("Brak \(name) w SkyLight"); return missing }
     return unsafeBitCast(p, to: T.self)
 }
 
-let SLSMainConnectionID = sym("SLSMainConnectionID", (@convention(c) () -> Int32).self)
-private let SLSCopyManagedDisplaySpaces = sym("SLSCopyManagedDisplaySpaces", (@convention(c) (Int32) -> Unmanaged<CFArray>).self)
-private let SLSCopySpacesForWindows = sym("SLSCopySpacesForWindows", (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self)
-private let SLSWindowIsOrderedIn = sym("SLSWindowIsOrderedIn", (@convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32).self)
+let SLSMainConnectionID: @convention(c) () -> Int32 = sym("SLSMainConnectionID", missing: { 0 })
+private let SLSCopyManagedDisplaySpaces: @convention(c) (Int32) -> Unmanaged<CFArray>? = sym("SLSCopyManagedDisplaySpaces", missing: { _ in nil })
+private let SLSCopySpacesForWindows: @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>? = sym("SLSCopySpacesForWindows", missing: { _, _, _ in nil })
+private let SLSWindowIsOrderedIn: @convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32 = sym("SLSWindowIsOrderedIn", missing: { _, _, _ in 0 })
 
 /// A desktop switch by a three-finger swipe is on: from the Dock gesture's Began until 0.5 s after
 /// it ends (the slide finishing). Window frames read meanwhile are slid aside, also while the
@@ -131,7 +133,7 @@ extension Entry {
 typealias Layout = [String: [Entry]]
 
 func liveDisplays() -> [Display] {
-    let raw = SLSCopyManagedDisplaySpaces(SLSMainConnectionID()).takeRetainedValue() as? [[String: Any]] ?? []
+    let raw = SLSCopyManagedDisplaySpaces(SLSMainConnectionID())?.takeRetainedValue() as? [[String: Any]] ?? []
     return raw.map { d in
         let spaces = (d["Spaces"] as? [[String: Any]] ?? []).map { s in
             Space(id: s["ManagedSpaceID"] as? Int ?? -1,
@@ -853,6 +855,7 @@ func restoreDesktopWindows(_ saved: Layout, only: String? = nil) {
 }
 
 func storeLayout(_ layout: Layout) throws {
+    guard !layout.isEmpty else { return }   // no bars read: never over a saved layout
     try writeSets(storing(layout, in: loadSets(), key: profileKey()))
 }
 
@@ -1171,6 +1174,17 @@ func selftest() {
     precondition(updated("0.9.0") && updated(nil))   // nil: updated from a version that did not keep it
     precondition(!updated("0.10.0") && !updated("0.11.0") && !updated(nil, known: false))   // same, older copy, new install
     precondition(WhatsNew.entries.values.allSatisfy { (2...4).contains($0.count) })   // 2–4 items a bubble
+    // the window after a macOS update: once per release, never for a SpaceDock installed after it
+    let box = UserDefaults(suiteName: "spacedock.selftest")!, now = Date()
+    box.removePersistentDomain(forName: "spacedock.selftest")
+    func on(_ macOS: String, _ app: String) -> SystemUpdate { SystemUpdate(defaults: box, app: app, system: macOS) }
+    on("27.9", "1.0").note(now: now); precondition(!on("27.9", "1.0").shouldOffer("1.1"))   // first launch
+    on("27.10", "1.0").note(now: now)   // as numbers: newer than 27.9
+    precondition(on("27.10", "1.0").checkInterval(found: false, now: now) == 3600 && on("27.10", "1.0").checkInterval(found: true, now: now) == 86400)
+    precondition(on("27.10", "1.0").checkInterval(found: false, now: now.addingTimeInterval(8 * 86400)) == 86400)
+    precondition(on("27.10", "1.0").shouldOffer("1.1") && !on("27.10", "1.0").shouldOffer("1.1") && on("27.10", "1.0").shouldOffer("1.2"))
+    precondition(!on("27.10", "1.1").shouldOffer("1.3"))   // updated since
+    box.removePersistentDomain(forName: "spacedock.selftest")
     // Menu items show save's and restore's shortcuts: key from the stored label, modifiers from Carbon's
     // AdaptiveGrid: as LazyVGrid .adaptive (120 pt, 8 apart): 2 columns from 248 pt, never 0.
 precondition(AdaptiveGrid.columns(247, minWidth: 120, spacing: 8) == 1 && AdaptiveGrid.columns(248, minWidth: 120, spacing: 8) == 2)
@@ -1360,7 +1374,8 @@ case "restore-fast": withOverlay { restore(fast: true) }; list()
 case "restore-bridge": withOverlay { restoreBridge() }; list()
 case "goto": print(goTo(Int(CommandLine.arguments.last ?? "") ?? -1) ? "OK" : "Nie udało się")
 case "panel-shot": panelShot(Array(CommandLine.arguments.dropFirst(2)))
-case "support-shot": SupportWindow.shot(Array(CommandLine.arguments.dropFirst(2)))
+case "support-shot": CardWindow.shot(Array(CommandLine.arguments.dropFirst(2)), SupportWindow.show)
+case "system-update-shot": CardWindow.shot(Array(CommandLine.arguments.dropFirst(2))) { SystemUpdateWindow.show(system: "27.4", current: "0.6.0", new: "0.6.1") { _ in } }
 case "whatsnew-shot": whatsNewShot(Array(CommandLine.arguments.dropFirst(2)))
 case "dmg-background": MainActor.assumeIsolated { dmgBackground(Array(CommandLine.arguments.dropFirst(2))) }
 case "selftest": selftest()

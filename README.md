@@ -43,6 +43,8 @@ System Integrity Protection.
 - **Reopens missing apps** if you want: **Restore with Missing Apps** launches closed apps first
 - **Hides apps that aren't in the layout** (optional): they leave full screen and are minimized,
   never quit
+- **Edits Spaces in its window** (macOS 26 or later): drag a tile to another place or monitor, **+** adds
+  a desktop, **✕** closes an empty one
 - Tells two windows of the same app apart (e.g. two browser windows) by window and title
 - English, Polish, Spanish, Simplified Chinese
 
@@ -118,11 +120,12 @@ Settings → **Method**:
 
 | Method | How | Speed |
 |---|---|---|
-| **Direct** (default) | Moves each Space straight to its place and display through a private macOS 26+ window-management operation. No mouse, no Mission Control. | ~0.1 s per Space |
+| **Direct** (default) | Moves each Space straight to its place and display through a private macOS 26+ window-management operation. No mouse, no Mission Control (from macOS 27.3 it opens for a moment to add a missing desktop). | ~0.1 s per Space |
 | Drag | Drags thumbnails in Mission Control with a virtual mouse. Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org) and a root helper (see `docs/app.md`). | ~1.2 s per Space |
 | Full Screen | Takes windows out of full screen and back in the saved order (a new full-screen Space always goes to the end of the bar). | ~1.5–5 s per Space |
 
-If Direct fails, SpaceDock tries Drag, then Full Screen.
+If Direct fails, SpaceDock tries Drag, then Full Screen. From macOS 27.3 it stops instead, leaves the
+rest as it is and says so. <kbd>Esc</kbd> stops a restore.
 </details>
 
 ## FAQ
@@ -155,8 +158,8 @@ leaves your Mac.
 
 ### Does it use private APIs? Do I need to turn off SIP, like with yabai?
 Yes: SkyLight, the framework macOS itself uses for Spaces, to read and move them. It needs no
-changes to System Integrity Protection. A macOS update can break these calls; SpaceDock then falls
-back to the slower restore methods.
+changes to System Integrity Protection. A macOS update can break these calls. When a newer
+SpaceDock is out after such an update, a window offers it.
 
 ### Why do my Mac desktops keep changing order?
 Usually because of "Automatically rearrange Spaces based on most recent use": turn it off in

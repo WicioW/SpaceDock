@@ -1,45 +1,66 @@
 import AppKit
 import SwiftUI
 
-/// Asks for support once after every update (WhatsNew.atLaunch), after What's New is closed, never
-/// after a new install: that one gets the guide. Done, Return, Esc and the close button just close it.
-final class SupportWindow: NSWindow {
-    private static var shown: SupportWindow?
+/// A small window of our own with a clear title bar (support, update after a new macOS). Esc and
+/// the close button just close it.
+final class CardWindow: NSWindow {
+    var onClose: (() -> Void)?
 
-    static func show() {
-        let w = SupportWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
-        w.title = String(localized: "Wesprzyj SpaceDock")   // for VoiceOver: the content has its own heading
-        w.titleVisibility = .hidden
-        w.titlebarAppearsTransparent = true
-        w.isReleasedWhenClosed = false
-        let content = NSHostingView(rootView: SupportView { [weak w] in w?.close() })
-        w.contentView = content
-        w.setContentSize(content.fittingSize)
-        w.center()
-        shown = w
-        NSApp.activate(ignoringOtherApps: true)   // no Dock icon: it would open behind
-        w.makeKeyAndOrderFront(nil)
-        log("Okno wsparcia")
+    convenience init(_ title: String, _ content: some View) {
+        self.init(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+        self.title = title   // for VoiceOver: the content has its own heading
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: content)
+        contentView = host
+        setContentSize(host.fittingSize)
+        center()
     }
 
+    func present() {
+        NSApp.activate(ignoringOtherApps: true)   // no Dock icon: it would open behind
+        makeKeyAndOrderFront(nil)
+    }
+
+    override func close() {
+        super.close()
+        let done = onClose
+        onClose = nil   // once
+        done?()
+    }
     override func cancelOperation(_ sender: Any?) { close() }
     /// Not a main window: the app looks for one of those to know that its own window is open.
     override var canBecomeMain: Bool { false }
 
-    /// `support-shot <png>`: the window into a picture (`-AppleLanguages "(es)"`, `-shotDark YES`).
-    static func shot(_ args: [String]) {
-        guard let out = args.first else { print("support-shot <png>"); return }
+    /// `support-shot <png>`, `system-update-shot <png>`: the window `show` opens, into a picture
+    /// (`-AppleLanguages "(es)"`, `-shotDark YES`).
+    static func shot(_ args: [String], _ show: @escaping () -> Void) {
+        guard let out = args.first else { print("support-shot | system-update-shot <png>"); return }
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApp.appearance = NSAppearance(named: UserDefaults.standard.bool(forKey: "shotDark") ? .darkAqua : .aqua)
         DispatchQueue.main.async {
             show()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                shootOwnWindows([CGWindowID(shown?.windowNumber ?? 0)], to: out)
+                shootOwnWindows([CGWindowID(NSApp.windows.first { $0 is CardWindow }?.windowNumber ?? 0)], to: out)
                 print("Zapisano \(out)")
                 exit(0)
             }
         }
         NSApp.run()
+    }
+}
+
+/// Asks for support once after every update (WhatsNew.atLaunch), after What's New is closed, never
+/// after a new install: that one gets the guide. Done and Return close it too.
+enum SupportWindow {
+    private static var shown: CardWindow?
+
+    static func show() {
+        let w = CardWindow(String(localized: "Wesprzyj SpaceDock"), SupportView { shown?.close() })
+        shown = w
+        w.present()
+        log("Okno wsparcia")
     }
 }
 

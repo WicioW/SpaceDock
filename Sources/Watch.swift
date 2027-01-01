@@ -54,10 +54,11 @@ var dragAvailable: Bool {
 
 /// restore-drag first (any number of monitors); the full-screen restore finishes the job when
 /// the virtual mouse is unavailable or a drag did not take.
-/// False: the direct method (the one picked) could not move a Space. Then nothing else is tried or
-/// touched: the mouse and the full-screen round trip only run when picked in Settings (2026-12-29:
-/// macOS 27.3 refused every move, and each restore ended in a wrong drag, a Split View and windows
-/// shrinking while the user worked).
+/// False: from macOS 27.3 the direct method (the one picked) could not move a Space. Then nothing
+/// else is tried or touched: the mouse and the full-screen round trip only run when picked in
+/// Settings (2026-12-29: every move was refused, and each restore ended in a wrong drag, a Split
+/// View and windows shrinking while the user worked). Older macOS keeps falling back to them: on
+/// macOS 15 the direct method does not exist at all.
 @discardableResult
 func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
     restoring = true
@@ -101,9 +102,12 @@ func runRestore(openApps: Bool = false, only: String? = nil) -> Bool {
         log("Metoda: bezpośrednio (SkyLight)")
         if restoreBridge(only: only) || stopRestore { return true }
         guard profileKey() == key else { log("Monitory zmieniły się w trakcie układania, przerywam; ułożę po tej zmianie"); return true }
-        log("Bezpośrednio nie dokończyło, zatrzymuję się")
-        refused = true
-        return false
+        if #available(macOS 27.3, *) {
+            log("Bezpośrednio nie dokończyło, zatrzymuję się")
+            refused = true
+            return false
+        }
+        log("Bezpośrednio nie dokończyło, próbuję przeciąganiem")
     default: break
     }
     slowRestoreStarts()

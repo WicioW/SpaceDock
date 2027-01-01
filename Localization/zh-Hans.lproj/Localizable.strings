@@ -373,10 +373,6 @@
 "Co się zmieniło w tej wersji." = "此版本有哪些变化。";
 "Przeciągaj kafelki" = "拖移缩略图";
 "Jak w Mission Control, w układzie na ekranie: kafelki się rozsuwają, a przestrzeń przestawia się od razu, także na inny monitor. Kafelki stoją w kolejności z ekranu, a żółte „Przestawione z N” ma tylko przesunięty." = "与调度中心一样，在屏幕上的布局中：缩略图会让出位置，空间立即移动，也可移到另一台显示器。缩略图按屏幕上的顺序排列，只有被移动的那个带有黄色的“从 N 移来”。";
-"Zamknij puste biurko" = "关闭空桌面";
-"Puste biurko ma ✕ na kafelku i zamyka się jednym kliknięciem." = "空桌面的缩略图上有 ✕，点一下即可关闭。";
-"Mniej nowych biurek" = "更少新建桌面";
-"„Przywróć” najpierw bierze wolne puste biurko z drugiego monitora, a nowe dodaje dopiero, gdy go brak." = "“恢复”会先借用另一台显示器上空闲的空桌面，没有时才新建。";
 "Zminimalizowane okna" = "最小化的窗口";
 "Na mapie biurka stoją w pasku Docka na dole i nie zasłaniają otwartych okien. Biurko spoza zapisu też pokazuje swoje okna." = "在桌面示意图中，它们位于底部的程序坞条中，不再遮住打开的窗口。未保存的桌面也会显示其窗口。";
 "włączone" = "已开启";
@@ -408,3 +404,11 @@
 "Wybierz inną metodę: Ustawienia › Przywracanie" = "请选择其他方式：设置 › 恢复";
 "Układanie przerwane" = "已停止恢复";
 "Kliknij „Przywróć”, żeby dokończyć" = "点按“恢复”以完成";
+"Zaktualizuj SpaceDock" = "更新 SpaceDock";
+"Zaktualizuj SpaceDock dla macOS %@" = "为 macOS %@ 更新 SpaceDock";
+"Twój Mac ma nowy macOS. SpaceDock %@ był zainstalowany przed nim i może źle układać przestrzenie. Wersja %@ jest gotowa." = "你的 Mac 已升级到新的 macOS。SpaceDock %@ 是在此之前安装的，可能无法正确排列空间。版本 %@ 已可安装。";
+"To potrwa kilka sekund, a SpaceDock sam otworzy się ponownie." = "只需几秒钟，SpaceDock 会自动重新打开。";
+"Działa na macOS 27.3" = "支持 macOS 27.3";
+"Ten macOS zablokował dawny sposób przenoszenia przestrzeni, więc SpaceDock robi to teraz inaczej. Układanie przerwiesz klawiszem Esc." = "这个 macOS 版本阻止了原来移动空间的方式，SpaceDock 现在改用另一种方式。按 Esc 可停止恢复。";
+"Dodawaj i zamykaj biurka" = "添加和关闭桌面";
+"„+” za kafelkami monitora dodaje na nim biurko, a ✕ na kafelku zamyka puste." = "显示器缩略图末尾的“+”会在那里添加一个桌面，缩略图上的 ✕ 可关闭空桌面。";
